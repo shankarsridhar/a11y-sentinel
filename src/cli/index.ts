@@ -6,6 +6,8 @@ import { runAudit } from './commands/audit.js';
 import { DEFAULT_CONFIG_FILENAME } from '../config/defaults.js';
 import { banner } from './ui.js';
 import { VERSION } from '../version.js';
+import { installChromium } from '../core/browser.js';
+import * as logger from '../utils/logger.js';
 
 const program = new Command();
 
@@ -32,9 +34,9 @@ program
   .option('-o, --output-dir <path>', 'Output directory (default: ./a11y-reports)')
   .option('--open', 'Open the HTML report when done (adds html to --format)')
   .option('-v, --verbose', 'Enable verbose logging')
-  .action((url: string | undefined, opts) => {
+  .action(async (url: string | undefined, opts) => {
     banner();
-    runAudit({ ...opts, url: opts.url ?? url });
+    await runAudit({ ...opts, url: opts.url ?? url });
   });
 
 program
@@ -54,4 +56,15 @@ program
     runValidateConfig(opts.config);
   });
 
-program.parse();
+program
+  .command('install-browser')
+  .description('Download the Chromium build a11y-sentinel uses (the audit also does this on first run)')
+  .option('--with-deps', 'Also install the system libraries Chromium needs (Linux, usually with sudo)')
+  .action((opts: { withDeps?: boolean }) => {
+    process.exit(installChromium(Boolean(opts.withDeps)) ? 0 : 2);
+  });
+
+program.parseAsync().catch((err: unknown) => {
+  logger.error(err instanceof Error ? err.message : String(err));
+  process.exit(2);
+});

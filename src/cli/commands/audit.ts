@@ -29,11 +29,35 @@ const FORMATS = ['terminal', 'json', 'html'] as const;
 const LAYERS = ['axe-core', 'interaction'] as const;
 type Format = typeof FORMATS[number];
 
-/** Accepts "example.com" as well as "https://example.com". */
+/** Input that is neither a known command nor a URL, such as a mistyped command. */
+export class UsageError extends Error {}
+
+const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '0.0.0.0']);
+
+/**
+ * Accepts "example.com" as well as "https://example.com". Local hosts and
+ * dotless hosts with a port ("localhost:3000", "web:3000") default to http,
+ * everything else to https. A bare word ("inti") is treated as a typo.
+ */
 export function normalizeUrl(input: string): string {
   const trimmed = input.trim();
-  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
-  const url = new URL(withScheme);
+  const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed);
+  let url: URL;
+  if (hasScheme) {
+    url = new URL(trimmed);
+  } else {
+    url = new URL(`https://${trimmed}`);
+    const hasPort = url.port !== '' || /^[^/]+:\d+/.test(trimmed);
+    if (LOCAL_HOSTS.has(url.hostname) || (hasPort && !url.hostname.includes('.'))) {
+      // localhost:3000, or a service name like web:3000 inside CI or Docker
+      url = new URL(`http://${trimmed}`);
+    } else if (!url.hostname.includes('.') && !url.hostname.startsWith('[')) {
+      throw new UsageError(
+        `"${trimmed}" is not a command or a URL. Commands: audit, init, validate-config, install-browser. ` +
+        'To audit a site, include its domain, for example example.com.',
+      );
+    }
+  }
   if (url.protocol !== 'http:' && url.protocol !== 'https:') {
     throw new Error(`Only http and https URLs can be audited (got ${url.protocol})`);
   }
@@ -77,7 +101,7 @@ export async function runAudit(opts: AuditOptions) {
     try {
       config = buildConfigFromUrl(normalizeUrl(opts.url), opts);
     } catch (err) {
-      fail(`Invalid URL "${opts.url}": ${(err as Error).message}`);
+      fail(err instanceof UsageError ? err.message : `Invalid URL "${opts.url}": ${(err as Error).message}`);
     }
   } else if (configPath) {
     try {

@@ -21,6 +21,7 @@ Finds keyboard traps, invisible focus, broken modals and form errors, along with
 ### Docs
 
 - [Getting started](docs/getting-started.md): your first audit, step by step
+- [Run it on your machine](docs/local.md): your dev server, a pre-push hook
 - [Run it in CI](docs/ci.md): GitHub Action, thresholds, other CI systems
 - [Reference](docs/reference.md): CLI options, config file, exit codes, reports, what it checks
 

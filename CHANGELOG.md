@@ -8,11 +8,12 @@ All notable changes to this project are documented here. The format follows
 
 ### Added
 - `npx a11y-sentinel <url>` runs an audit directly; `audit` is now the default command.
-- URLs without a scheme (`example.com`) are treated as `https://`.
+- URLs without a scheme (`example.com`) are treated as `https://`, and local ones (`localhost:3000`) as `http://`.
+- `install-browser` command to download Chromium ahead of time (`--with-deps` adds Linux system libraries).
 - If no URL is given, `./.a11y-sentinel.yml` is used when it exists.
 - GitHub Action (`uses: shankarsridhar/a11y-sentinel@v0.1.0`) with report upload and exit-code output.
 - Exit code `3` when the audit finished but results are incomplete.
-- Documentation: a short README, plus getting started, CI and reference pages in `docs/`.
+- Documentation: a short README, plus getting started, local use (with a pre-push hook), CI and reference pages in `docs/`.
 - CI (lint, typecheck, unit tests on Node 20 and 22, end-to-end audit in Chromium, Action test) and a tag-triggered npm release workflow.
 
 ### Changed
@@ -21,8 +22,11 @@ All notable changes to this project are documented here. The format follows
 - Clear, actionable errors for a bad URL, an unknown `--format` or `--layer`, and a browser that can't launch.
 - `--open` adds `html` to the formats automatically.
 - Node.js 20 or newer is required (dependencies already needed it).
+- Header `auth` is sent only to `baseUrl`'s domain and its subdomains, no longer to third-party hosts the page loads.
+- A mistyped command (`a11y-sentinel inti`) now gets a clear message instead of being audited as a URL.
 
 ### Fixed
+- A failed screenshot inside an interaction check no longer marks that check as crashed.
 - An audit where no page loaded used to report a clean pass; it now exits `2` with an error.
 - Crashes in interaction checks were hidden; they are now reported as warnings.
 

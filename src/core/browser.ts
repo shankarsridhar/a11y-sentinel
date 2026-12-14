@@ -41,17 +41,15 @@ export function bundledPlaywrightCli(): string {
   return join(dirname(require.resolve('playwright/package.json')), 'cli.js');
 }
 
-/** A command users can paste that installs the same Chromium build this package uses. */
-export function manualInstallCommand(subcommand = 'install chromium'): string {
+function bundledPlaywrightVersion(): string {
   const require = createRequire(import.meta.url);
-  const { version } = require('playwright/package.json') as { version: string };
-  return `npx playwright@${version} ${subcommand}`;
+  return (require('playwright/package.json') as { version: string }).version;
 }
 
-function installChromium(): boolean {
-  const result = spawnSync(process.execPath, [bundledPlaywrightCli(), 'install', 'chromium'], {
-    stdio: 'inherit',
-  });
+/** Downloads the Chromium build this package needs; `withDeps` also installs Linux system libraries. */
+export function installChromium(withDeps = false): boolean {
+  const args = [bundledPlaywrightCli(), 'install', ...(withDeps ? ['--with-deps'] : []), 'chromium'];
+  const result = spawnSync(process.execPath, args, { stdio: 'inherit' });
   return result.status === 0;
 }
 
@@ -67,7 +65,7 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
     if (!installChromium()) {
       throw new BrowserLaunchError(
         'Could not download Chromium. Check your network or proxy, then run:\n' +
-        `  ${manualInstallCommand()}`,
+        '  npx a11y-sentinel install-browser',
       );
     }
     try {
@@ -84,7 +82,7 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
 function launchFailure(err: unknown): BrowserLaunchError {
   const firstLine = (err instanceof Error ? err.message : String(err)).split('\n')[0];
   const linuxHint = process.platform === 'linux'
-    ? `\nOn Linux this is usually missing system libraries. Install them with:\n  sudo ${manualInstallCommand('install-deps chromium')}`
+    ? `\nOn Linux this is usually missing system libraries. Install them with:\n  sudo npx playwright@${bundledPlaywrightVersion()} install-deps chromium`
     : '';
   return new BrowserLaunchError(`Chromium failed to launch: ${firstLine}${linuxHint}`);
 }
@@ -95,10 +93,21 @@ export async function createContext(
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },
-    extraHTTPHeaders: config.auth?.type === 'header'
-      ? { [config.auth.name]: config.auth.value }
-      : undefined,
   });
+
+  if (config.auth?.type === 'header') {
+    // Only send the header to the audited site and its subdomains, never to
+    // third-party hosts (CDNs, analytics) that the page loads.
+    const { name, value } = config.auth;
+    const baseUrl = config.baseUrl;
+    await context.route('**/*', async (route) => {
+      const request = route.request();
+      if (isSameSite(request.url(), baseUrl)) {
+        return route.continue({ headers: { ...(await request.allHeaders()), [name]: value } });
+      }
+      return route.continue();
+    });
+  }
 
   if (config.auth) {
     if (config.auth.type === 'cookie') {
@@ -113,6 +122,25 @@ export async function createContext(
   }
 
   return context;
+}
+
+/**
+ * True when `url` is on the audited site: the same host as `baseUrl`, its
+ * `www.` twin, or a subdomain (api.example.com for example.com). An https
+ * base never matches plain http, so a token is never sent unencrypted.
+ */
+export function isSameSite(url: string, baseUrl: string): boolean {
+  let target: URL;
+  let base: URL;
+  try {
+    target = new URL(url);
+    base = new URL(baseUrl);
+  } catch {
+    return false;
+  }
+  if (target.protocol !== base.protocol) return false;
+  const domain = base.hostname.replace(/^www\./, '');
+  return target.hostname === domain || target.hostname.endsWith(`.${domain}`);
 }
 
 export async function navigateToRoute(

@@ -15,7 +15,7 @@ inputs:
     required: false
     default: ''
   format:
-    description: Report formats, comma-separated (terminal, json, html)
+    description: Report formats, comma-separated (terminal, json, html). Overrides output.formats in a config file.
     required: false
     default: terminal,json,html
   layer:
@@ -26,6 +26,10 @@ inputs:
     description: Where reports and artifacts are written
     required: false
     default: a11y-reports
+  artifact-name:
+    description: Name of the uploaded report artifact. Set a different name for each run when you use the Action more than once in a workflow.
+    required: false
+    default: a11y-sentinel-report
   upload-report:
     description: Upload the output directory as a workflow artifact
     required: false
@@ -87,7 +91,7 @@ runs:
       if: always() && inputs.upload-report == 'true'
       uses: actions/upload-artifact@v4
       with:
-        name: a11y-sentinel-report
+        name: ${{ inputs.artifact-name }}
         path: ${{ inputs.output-dir }}
         if-no-files-found: ignore
 

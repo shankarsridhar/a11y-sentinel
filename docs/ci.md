@@ -1,6 +1,10 @@
 # Run it in CI
 
-Add this workflow as `.github/workflows/a11y.yml`:
+[GitHub Actions](#github-actions) · [Other CI systems](#other-ci-systems)
+
+## GitHub Actions
+
+Audit a preview or staging URL on every pull request. Add this workflow as `.github/workflows/a11y.yml`:
 
 ```yaml
 name: Accessibility
@@ -18,7 +22,7 @@ jobs:
 
 The step fails when the audit fails ([exit codes](reference.md#exit-codes)). The HTML and JSON reports are attached to the run as the `a11y-sentinel-report` artifact.
 
-## Fail the build only above a threshold
+### Fail the build only above a threshold
 
 Commit an `.a11y-sentinel.yml` with thresholds and point the Action at it:
 
@@ -39,7 +43,7 @@ thresholds:
           config: .a11y-sentinel.yml
 ```
 
-## More
+### More
 
 <details>
 <summary>Audit an app started in the same job</summary>
@@ -66,10 +70,11 @@ Start your app in the background, then audit `localhost`:
 |--|--|--|
 | `url` | Page to audit. Use this or `config`. | |
 | `config` | Path to a config file. Use this or `url`. | |
-| `format` | Comma-separated: `terminal`, `json`, `html` | `terminal,json,html` |
+| `format` | Comma-separated: `terminal`, `json`, `html`. Overrides `output.formats` in the config. | `terminal,json,html` |
 | `layer` | `axe-core` or `interaction`; empty runs both | |
-| `output-dir` | Where reports go | `a11y-reports` |
-| `upload-report` | Upload `output-dir` as the `a11y-sentinel-report` artifact | `true` |
+| `output-dir` | Where reports go. Overrides `output.dir` in the config. | `a11y-reports` |
+| `upload-report` | Upload `output-dir` as a workflow artifact | `true` |
+| `artifact-name` | Name of that artifact. Use a different name for each run when the Action runs more than once in a workflow. | `a11y-sentinel-report` |
 | `fail-on-incomplete` | Fail the step on exit code 3 (incomplete results) | `true` |
 | `node-version` | Node.js version used to run the tool | `22` |
 
@@ -83,29 +88,49 @@ Start your app in the background, then audit `localhost`:
 </details>
 
 <details>
-<summary>Other CI systems (GitLab, CircleCI, Jenkins…)</summary>
+<summary>Run on a schedule instead</summary>
 
-Any CI that has Node.js 20+ works. Install Chromium and its system libraries once, then run the audit:
+To audit production nightly rather than on each pull request:
+
+```yaml
+on:
+  schedule:
+    - cron: "0 6 * * *"   # every day at 06:00 UTC
+  workflow_dispatch:       # plus a manual "Run workflow" button
+```
+
+</details>
+
+## Other CI systems
+
+a11y-sentinel is a command-line tool with [exit codes](reference.md#exit-codes), so any CI that has Node.js 20+ can run it as a script step:
 
 ```bash
-npx playwright install --with-deps chromium   # Linux runners: browser plus system libraries
+npx a11y-sentinel install-browser --with-deps   # Linux: Chromium plus its system libraries
 npx a11y-sentinel --config .a11y-sentinel.yml --format terminal,json,html
 ```
 
-The exit code tells your pipeline what happened ([exit codes](reference.md#exit-codes)). Save `./a11y-reports/` as a build artifact to keep the reports.
+A non-zero exit code fails the step. Save `a11y-reports/` as a build artifact to keep the reports. `--with-deps` installs system packages, so it needs root, which most CI containers have.
 
-**GitLab CI**
+<details>
+<summary>GitLab CI example</summary>
 
 ```yaml
 a11y:
-  image: mcr.microsoft.com/playwright:v1.58.2-noble
+  image: node:22
   script:
+    - npx a11y-sentinel install-browser --with-deps
     - npx a11y-sentinel --config .a11y-sentinel.yml --format terminal,html
   artifacts:
     when: always
     paths: [a11y-reports/]
 ```
 
-The official Playwright image already has Chromium's system libraries. Use the image tag that matches the Playwright version a11y-sentinel ships with (shown by `npm ls playwright`).
+</details>
+
+<details>
+<summary>Running in a container</summary>
+
+Playwright's official image, `mcr.microsoft.com/playwright`, already has Chromium's system libraries, so you only need `npx a11y-sentinel install-browser` (no `--with-deps`). If the image's Playwright version matches the one a11y-sentinel uses (1.58.2 in a11y-sentinel 0.1.0), Chromium is already there and nothing is downloaded.
 
 </details>

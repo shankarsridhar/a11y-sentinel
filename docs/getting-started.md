@@ -57,6 +57,7 @@ Running a site on your machine? Local URLs work too: `npx a11y-sentinel http://l
 
 ## Next steps
 
+- [Check your dev server before every push](local.md)
 - [Run it on every pull request](ci.md)
 - [Audit many pages with a config file](reference.md#config-file)
 - [What each check looks for](reference.md#what-it-checks)

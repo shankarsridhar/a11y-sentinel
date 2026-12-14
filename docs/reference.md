@@ -22,7 +22,7 @@ npx a11y-sentinel init                # create a starter .a11y-sentinel.yml
 
 | Option | What it does |
 |--|--|
-| `-u, --url <url>` | Same as passing the URL as an argument. `example.com` is read as `https://example.com`. |
+| `-u, --url <url>` | Same as passing the URL as an argument. `example.com` is read as `https://example.com`, and `localhost:3000` as `http://localhost:3000`. |
 | `-l, --layer <layer>` | Run one layer only: `axe-core` or `interaction` |
 | `-v, --verbose` | Debug logging |
 | `-V, --version` | Print the version |
@@ -30,6 +30,7 @@ npx a11y-sentinel init                # create a starter .a11y-sentinel.yml
 - `audit` is the default command, so `a11y-sentinel audit <url>` works too.
 - `a11y-sentinel validate-config [-c <path>]` checks a config file without auditing. It exits `2` when the config is invalid.
 - `init` never overwrites an existing file.
+- `a11y-sentinel install-browser [--with-deps]` downloads Chromium ahead of time, for example in a container build. `--with-deps` also installs Chromium's Linux system libraries (usually needs `sudo`). The audit does the download itself on first run, so most people never need this.
 - When both are given, a URL wins over a config file.
 
 </details>
@@ -61,7 +62,7 @@ routes:                              # Required. At least one.
     name: "Search"                   # Label in reports and artifact folder name.
     waitFor: networkidle             # domcontentloaded (default) | load | networkidle
 
-auth:                                # Optional. Sent with every request.
+auth:                                # Optional. Sent only to baseUrl's domain and its subdomains.
   type: cookie                       # cookie | header
   name: session
   value: "<token>"                   # Keep real tokens out of source control.

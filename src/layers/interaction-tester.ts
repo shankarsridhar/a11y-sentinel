@@ -38,6 +38,22 @@ async function runCheck(
   }
 }
 
+/**
+ * Saves a screenshot and accessibility tree of the current state. These are
+ * report extras, so a failure here is logged and never counted as the check
+ * itself crashing.
+ */
+async function captureState(page: Page, artifactDir: string, state: string, route: string): Promise<void> {
+  try {
+    await captureClean(page, join(artifactDir, `screenshot-${state}.png`));
+    const tree = await extractA11yTree(page);
+    saveA11yTree(tree, join(artifactDir, `a11y-tree-${state}.yaml`));
+  } catch (err) {
+    const message = (err instanceof Error ? err.message : String(err)).split('\n')[0];
+    logger.debug(`Could not save the "${state}" screenshot on ${route}: ${message}`);
+  }
+}
+
 export async function runInteractionTests(
   page: Page,
   route: string,
@@ -50,11 +66,7 @@ export async function runInteractionTests(
   await runCheck('keyboard-nav', route, errors, async () => {
     const { findings: kbFindings } = await testKeyboardNav(page, route);
     findings.push(...kbFindings);
-
-    // Capture post-tab-through state
-    await captureClean(page, join(artifactDir, 'screenshot-after-tab-through.png'));
-    const tree = await extractA11yTree(page);
-    saveA11yTree(tree, join(artifactDir, 'a11y-tree-after-tab-through.yaml'));
+    await captureState(page, artifactDir, 'after-tab-through', route);
   });
 
   await runCheck('form', route, errors, async () => {
@@ -62,9 +74,7 @@ export async function runInteractionTests(
     findings.push(...formFindings);
 
     if (formFindings.length > 0) {
-      await captureClean(page, join(artifactDir, 'screenshot-after-form-submit.png'));
-      const tree = await extractA11yTree(page);
-      saveA11yTree(tree, join(artifactDir, 'a11y-tree-after-form-submit.yaml'));
+      await captureState(page, artifactDir, 'after-form-submit', route);
 
       // Re-run axe after form state change
       const { findings: postFormAxe } = await runAxeScan(

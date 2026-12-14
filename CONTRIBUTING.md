@@ -32,7 +32,7 @@ npm run test:integration  # real audits against W3C demo pages (needs network)
 ## Project layout
 
 ```
-src/cli/        Commander entry point and commands (audit, init, validate-config)
+src/cli/        Commander entry point and commands (audit, init, validate-config, install-browser)
 src/config/     Zod schema, YAML loader, starter config
 src/core/       Types, orchestrator, Playwright browser lifecycle
 src/layers/     axe-core scanner and interaction tests
