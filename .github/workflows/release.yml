@@ -1,7 +1,8 @@
 name: Release
 
 # Publishes to npm when a version tag like v0.1.0 is pushed.
-# Needs an NPM_TOKEN repository secret (an npm automation token).
+# Needs an NPM_TOKEN repository secret: an npm granular access token with
+# read and write access and "Bypass two-factor authentication" checked.
 on:
   push:
     tags: ['v*']
