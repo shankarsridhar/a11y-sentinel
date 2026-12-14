@@ -239,6 +239,7 @@ excludeRules: string[]         # axe-core rule IDs to skip
 | `0` | Audit passed (thresholds met or no thresholds set) |
 | `1` | Audit completed, thresholds exceeded |
 | `2` | Fatal error (invalid config, browser launch failure, all routes unreachable) |
+| `3` | Audit finished but results are incomplete (a route was skipped, or an axe-core scan or interaction check crashed). Warnings say what is missing. |
 
 ### Report formats
 
@@ -297,7 +298,7 @@ a11y-sentinel/
 │   ├── reporting/        # Aggregator, scorecard, terminal/JSON/HTML reporters, artifact exporter
 │   └── utils/            # Logger, screenshot capture, accessibility tree extraction
 ├── tests/
-│   ├── unit/             # Config loader, aggregator, scorecard, orchestrator, interaction tester (23 tests)
+│   ├── unit/             # Config loader, aggregator, scorecard, orchestrator, interaction tester (27 tests)
 │   └── integration/      # W3C BAD page audits, exit codes, artifact verification (6 tests)
 ├── package.json
 ├── tsconfig.json

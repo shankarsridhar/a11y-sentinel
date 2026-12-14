@@ -39,17 +39,14 @@ vi.mock('../../src/utils/a11y-tree.js', () => ({
   saveA11yTree: vi.fn(),
 }));
 
-const logger = await import('../../src/utils/logger.js');
 const { runInteractionTests } = await import('../../src/layers/interaction-tester.js');
 
 describe('runInteractionTests', () => {
   it('returns a crashed check as an error and keeps the other findings', async () => {
-    const warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
 
     const { findings, errors } = await runInteractionTests({} as Page, 'Home', '/tmp/unused', []);
 
     expect(findings.map((f) => f.wcagCriterion)).toEqual(['2.4.7', '4.1.3']);
     expect(errors).toEqual([{ check: 'modal', route: 'Home', message: 'dialog never opened' }]);
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('dialog never opened'));
   });
 });

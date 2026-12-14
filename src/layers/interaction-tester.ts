@@ -31,9 +31,10 @@ async function runCheck(
   try {
     await fn();
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
+    // First line only: Playwright errors carry a multi-line call log.
+    const message = (err instanceof Error ? err.message : String(err)).split('\n')[0];
     errors.push({ check, route, message });
-    logger.warn(`Interaction check "${check}" crashed on ${route}: ${message}`);
+    logger.debug(`Interaction check "${check}" crashed on ${route}: ${message}`);
   }
 }
 
