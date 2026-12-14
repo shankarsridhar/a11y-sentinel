@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>a11y-sentinel smoke test page</title>
+  <style>
+    .no-focus:focus { outline: none; }
+    .low-contrast { color: #bbb; background: #fff; }
+  </style>
+</head>
+<body>
+  <header><h1>Smoke test page</h1></header>
+  <main>
+    <!-- Known issues, so the audit has something to find -->
+    <img src="data:image/gif;base64,R0lGODlhAQABAAAAACw=" width="40" height="40">
+    <p class="low-contrast">Low contrast text</p>
+    <button class="no-focus">Focus ring removed</button>
+    <form>
+      <label for="email">Email</label>
+      <input id="email" type="email" required>
+      <button type="submit">Subscribe</button>
+    </form>
+  </main>
+</body>
+</html>

@@ -40,6 +40,7 @@ vi.mock('../../src/utils/a11y-tree.js', () => ({
 }));
 
 const { runInteractionTests } = await import('../../src/layers/interaction-tester.js');
+const { captureClean } = await import('../../src/utils/screenshot.js');
 
 describe('runInteractionTests', () => {
   it('returns a crashed check as an error and keeps the other findings', async () => {
@@ -48,5 +49,14 @@ describe('runInteractionTests', () => {
 
     expect(findings.map((f) => f.wcagCriterion)).toEqual(['2.4.7', '4.1.3']);
     expect(errors).toEqual([{ check: 'modal', route: 'Home', message: 'dialog never opened' }]);
+  });
+
+  it('does not count a failed screenshot as the check crashing', async () => {
+    vi.mocked(captureClean).mockRejectedValueOnce(new Error('screenshot timed out'));
+
+    const { findings, errors } = await runInteractionTests({} as Page, 'Home', '/tmp/unused', []);
+
+    expect(findings.map((f) => f.wcagCriterion)).toEqual(['2.4.7', '4.1.3']);
+    expect(errors.map((e) => e.check)).toEqual(['modal']);
   });
 });

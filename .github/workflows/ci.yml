@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Lint, typecheck, unit tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+      - name: Check the npm package contents
+        run: npm pack --dry-run
+
+  smoke:
+    name: End-to-end audit in Chromium
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Serve the fixture page
+        run: |
+          python3 -m http.server 8080 --directory tests/fixtures/site &
+          sleep 1
+      - name: First run installs Chromium by itself and audits the page
+        run: |
+          set +e
+          node dist/cli/index.js http://localhost:8080/ --format terminal,json --output-dir smoke-report
+          code=$?
+          set -e
+          echo "exit code: $code"
+          test "$code" -eq 0
+          ls smoke-report/report-*.json
+          node -e "const fs=require('fs');const f=fs.readdirSync('smoke-report').find(n=>n.endsWith('.json'));const r=JSON.parse(fs.readFileSync('smoke-report/'+f));if(!r.findings.length){console.error('expected findings on the fixture page');process.exit(1)}console.log(r.findings.length+' findings')"
+
+  action:
+    name: GitHub Action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Serve the fixture page
+        run: |
+          python3 -m http.server 8080 --directory tests/fixtures/site &
+          sleep 1
+      - uses: ./
+        id: sentinel
+        with:
+          url: http://localhost:8080/
+          format: terminal,json
+      - run: test "${{ steps.sentinel.outputs.exit-code }}" = "0"

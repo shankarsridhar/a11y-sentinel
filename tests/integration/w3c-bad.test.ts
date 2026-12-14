@@ -1,6 +1,6 @@
 import { describe, it, expect, afterAll } from 'vitest';
 import { execSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const CLI = 'node dist/cli/index.js';
@@ -32,7 +32,7 @@ afterAll(() => cleanOutput());
 describe('W3C BAD pages', () => {
   it('detects findings on BAD "before" home page (axe-core layer)', () => {
     cleanOutput();
-    const { stdout, exitCode } = runAudit(
+    const { stdout } = runAudit(
       `audit --url https://www.w3.org/WAI/demos/bad/before/home.html --layer axe-core --format terminal,json --output-dir ${OUT_DIR}`,
     );
 
@@ -104,7 +104,6 @@ output:
   dir: "${OUT_DIR}"
   formats: [terminal]
 `;
-    const { mkdirSync, writeFileSync } = require('node:fs');
     mkdirSync(OUT_DIR, { recursive: true });
     writeFileSync(configPath, config);
 

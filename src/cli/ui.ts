@@ -1,5 +1,6 @@
 import chalk from 'chalk';
 import ora, { type Ora } from 'ora';
+import { VERSION } from '../version.js';
 
 export function createSpinner(text: string): Ora {
   return ora({ text, color: 'cyan' });
@@ -7,7 +8,7 @@ export function createSpinner(text: string): Ora {
 
 export function banner() {
   console.log(
-    chalk.bold.cyan('\n  a11y-sentinel') + chalk.gray(' v0.1.0\n'),
+    chalk.bold.cyan('\n  a11y-sentinel') + chalk.gray(` v${VERSION}\n`),
   );
 }
 

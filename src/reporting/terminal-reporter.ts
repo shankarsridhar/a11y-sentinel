@@ -1,4 +1,5 @@
 import chalk from 'chalk';
+import { VERSION } from '../version.js';
 import type { FindingGroup, Scorecard, Severity, SentinelConfig } from '../core/types.js';
 
 const SEVERITY_ICON: Record<Severity, string> = {
@@ -29,8 +30,8 @@ export function printTerminalReport(
   console.log(chalk.cyan('┌' + '─'.repeat(52) + '┐'));
   console.log(
     chalk.cyan('│') +
-    chalk.bold('  a11y-sentinel v0.1.0 — Audit Results') +
-    ' '.repeat(14) +
+    chalk.bold(`  a11y-sentinel v${VERSION} — Audit Results`) +
+    ' '.repeat(Math.max(0, 52 - `  a11y-sentinel v${VERSION} — Audit Results`.length)) +
     chalk.cyan('│'),
   );
   console.log(
