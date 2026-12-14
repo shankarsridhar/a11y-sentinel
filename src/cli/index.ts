@@ -5,13 +5,37 @@ import { runValidateConfig } from './commands/validate-config.js';
 import { runAudit } from './commands/audit.js';
 import { DEFAULT_CONFIG_FILENAME } from '../config/defaults.js';
 import { banner } from './ui.js';
+import { VERSION } from '../version.js';
 
 const program = new Command();
 
 program
   .name('a11y-sentinel')
-  .version('0.1.0')
-  .description('Multi-layer accessibility auditing CLI');
+  .version(VERSION)
+  .description('Accessibility audits in a real browser: axe-core plus keyboard, form and modal testing')
+  .addHelpText('after', `
+Examples:
+  $ npx a11y-sentinel https://example.com
+  $ npx a11y-sentinel https://example.com --format terminal,html --open
+  $ npx a11y-sentinel init && npx a11y-sentinel audit --config ${DEFAULT_CONFIG_FILENAME}
+
+Exit codes: 0 pass, 1 thresholds exceeded, 2 could not run, 3 results incomplete`);
+
+program
+  .command('audit', { isDefault: true })
+  .description('Run an accessibility audit (the default command)')
+  .argument('[url]', 'URL to audit (same as --url)')
+  .option('-u, --url <url>', 'Single URL to audit')
+  .option('-c, --config <path>', `Path to config file (default: ./${DEFAULT_CONFIG_FILENAME} if it exists)`)
+  .option('-f, --format <formats>', 'Output formats, comma-separated: terminal,json,html')
+  .option('-l, --layer <layer>', 'Run one layer only: axe-core or interaction')
+  .option('-o, --output-dir <path>', 'Output directory (default: ./a11y-reports)')
+  .option('--open', 'Open the HTML report when done (adds html to --format)')
+  .option('-v, --verbose', 'Enable verbose logging')
+  .action((url: string | undefined, opts) => {
+    banner();
+    runAudit({ ...opts, url: opts.url ?? url });
+  });
 
 program
   .command('init')
@@ -28,21 +52,6 @@ program
   .action((opts) => {
     banner();
     runValidateConfig(opts.config);
-  });
-
-program
-  .command('audit')
-  .description('Run accessibility audit')
-  .option('-u, --url <url>', 'Single URL to audit')
-  .option('-c, --config <path>', 'Path to config file')
-  .option('-f, --format <formats>', 'Output formats (comma-separated: terminal,json,html)')
-  .option('-l, --layer <layer>', 'Run specific layer only (axe-core, interaction)')
-  .option('-o, --output-dir <path>', 'Output directory')
-  .option('--open', 'Open HTML report in browser after generation')
-  .option('-v, --verbose', 'Enable verbose logging')
-  .action((opts) => {
-    banner();
-    runAudit(opts);
   });
 
 program.parse();

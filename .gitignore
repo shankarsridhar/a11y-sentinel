@@ -5,3 +5,4 @@ a11y-reports/
 .env
 .DS_Store
 .playwright-cli/
+*.tgz

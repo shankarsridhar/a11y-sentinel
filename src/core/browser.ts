@@ -1,4 +1,6 @@
-import { execSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { dirname, join } from 'node:path';
 import { chromium, type Browser, type BrowserContext, type Page } from 'playwright';
 import type { SentinelConfig, RouteConfig } from './types.js';
 import * as logger from '../utils/logger.js';
@@ -16,31 +18,75 @@ function registerCleanup() {
   process.on('SIGTERM', () => { cleanup().then(() => process.exit(143)); });
 }
 
-export async function launchBrowser(): Promise<Browser> {
+/** Thrown when Chromium can't be launched; the message says what to do. */
+export class BrowserLaunchError extends Error {}
+
+export interface LaunchOptions {
+  /** Called right before a first-run Chromium download, e.g. to stop a spinner. */
+  onInstallStart?: () => void;
+}
+
+export function isMissingBrowserError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return /Executable doesn't exist|browserType\.launch: .*not found|please run the following command to download new browsers/i.test(msg);
+}
+
+/**
+ * The CLI of the exact Playwright copy this package depends on. Running
+ * `npx playwright` instead could fetch a different Playwright version that
+ * downloads a Chromium build our copy can't use.
+ */
+export function bundledPlaywrightCli(): string {
+  const require = createRequire(import.meta.url);
+  return join(dirname(require.resolve('playwright/package.json')), 'cli.js');
+}
+
+/** A command users can paste that installs the same Chromium build this package uses. */
+export function manualInstallCommand(subcommand = 'install chromium'): string {
+  const require = createRequire(import.meta.url);
+  const { version } = require('playwright/package.json') as { version: string };
+  return `npx playwright@${version} ${subcommand}`;
+}
+
+function installChromium(): boolean {
+  const result = spawnSync(process.execPath, [bundledPlaywrightCli(), 'install', 'chromium'], {
+    stdio: 'inherit',
+  });
+  return result.status === 0;
+}
+
+export async function launchBrowser(options: LaunchOptions = {}): Promise<Browser> {
   let browser: Browser;
   try {
     browser = await chromium.launch({ headless: true });
-  } catch {
-    logger.info('Chromium not found — installing automatically...');
-    try {
-      execSync('npx playwright install chromium', { stdio: 'pipe' });
-    } catch {
-      throw new Error(
-        'Failed to auto-install Chromium. Run manually: npx playwright install chromium',
+  } catch (err) {
+    if (!isMissingBrowserError(err)) throw launchFailure(err);
+
+    options.onInstallStart?.();
+    logger.info('First run: downloading Chromium for a11y-sentinel (one time, about 150 MB)...');
+    if (!installChromium()) {
+      throw new BrowserLaunchError(
+        'Could not download Chromium. Check your network or proxy, then run:\n' +
+        `  ${manualInstallCommand()}`,
       );
     }
     try {
       browser = await chromium.launch({ headless: true });
-    } catch (err) {
-      const hint = (err as Error).message?.includes('Executable')
-        ? 'Run manually: npx playwright install chromium'
-        : 'Chromium installed but failed to launch. You may be missing system dependencies — see https://playwright.dev/docs/intro#system-requirements';
-      throw new Error(hint);
+    } catch (retryErr) {
+      throw launchFailure(retryErr);
     }
   }
   activeBrowser = browser;
   registerCleanup();
   return browser;
+}
+
+function launchFailure(err: unknown): BrowserLaunchError {
+  const firstLine = (err instanceof Error ? err.message : String(err)).split('\n')[0];
+  const linuxHint = process.platform === 'linux'
+    ? `\nOn Linux this is usually missing system libraries. Install them with:\n  sudo ${manualInstallCommand('install-deps chromium')}`
+    : '';
+  return new BrowserLaunchError(`Chromium failed to launch: ${firstLine}${linuxHint}`);
 }
 
 export async function createContext(
@@ -49,6 +95,9 @@ export async function createContext(
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },
+    extraHTTPHeaders: config.auth?.type === 'header'
+      ? { [config.auth.name]: config.auth.value }
+      : undefined,
   });
 
   if (config.auth) {

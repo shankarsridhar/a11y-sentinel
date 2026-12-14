@@ -16,15 +16,6 @@ export async function testForms(page: Page, route: string): Promise<Finding[]> {
   if (forms.length === 0) return findings;
 
   for (const form of forms) {
-    const formSelector = await form.evaluate((el) => {
-      let sel = 'form';
-      if (el.id) sel += `#${el.id}`;
-      else if (el.className && typeof el.className === 'string') {
-        sel += '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.');
-      }
-      return sel;
-    });
-
     // Check for aria-required on required fields
     const requiredInputs = await form.$$('[required], [aria-required="true"]');
     for (const input of requiredInputs) {

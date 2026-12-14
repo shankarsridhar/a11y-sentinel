@@ -1,0 +1,106 @@
+name: a11y-sentinel
+description: Accessibility audit in a real browser (axe-core plus keyboard, form and modal testing) with CI exit codes
+author: Shankar Sridhar
+branding:
+  icon: eye
+  color: blue
+
+inputs:
+  url:
+    description: URL to audit. Use this or config.
+    required: false
+    default: ''
+  config:
+    description: Path to an .a11y-sentinel.yml config file. Use this or url.
+    required: false
+    default: ''
+  format:
+    description: Report formats, comma-separated (terminal, json, html)
+    required: false
+    default: terminal,json,html
+  layer:
+    description: Run one layer only (axe-core or interaction). Empty runs both.
+    required: false
+    default: ''
+  output-dir:
+    description: Where reports and artifacts are written
+    required: false
+    default: a11y-reports
+  upload-report:
+    description: Upload the output directory as a workflow artifact
+    required: false
+    default: 'true'
+  fail-on-incomplete:
+    description: Fail the step when results are incomplete (exit code 3)
+    required: false
+    default: 'true'
+  node-version:
+    description: Node.js version used to run the tool
+    required: false
+    default: '22'
+
+outputs:
+  exit-code:
+    description: 0 pass, 1 thresholds exceeded, 2 could not run, 3 results incomplete
+    value: ${{ steps.audit.outputs.exit-code }}
+  report-dir:
+    description: Path of the output directory
+    value: ${{ inputs.output-dir }}
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v4
+      with:
+        node-version: ${{ inputs.node-version }}
+
+    - name: Install a11y-sentinel
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: |
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run build
+        node node_modules/playwright/cli.js install --with-deps chromium
+
+    - name: Run audit
+      id: audit
+      shell: bash
+      env:
+        SENTINEL_BIN: ${{ github.action_path }}/dist/cli/index.js
+        INPUT_URL: ${{ inputs.url }}
+        INPUT_CONFIG: ${{ inputs.config }}
+        INPUT_FORMAT: ${{ inputs.format }}
+        INPUT_LAYER: ${{ inputs.layer }}
+        INPUT_OUTPUT_DIR: ${{ inputs.output-dir }}
+      run: |
+        args=(audit --format "$INPUT_FORMAT" --output-dir "$INPUT_OUTPUT_DIR")
+        if [ -n "$INPUT_URL" ]; then args+=(--url "$INPUT_URL"); fi
+        if [ -n "$INPUT_CONFIG" ]; then args+=(--config "$INPUT_CONFIG"); fi
+        if [ -n "$INPUT_LAYER" ]; then args+=(--layer "$INPUT_LAYER"); fi
+        set +e
+        FORCE_COLOR=1 node "$SENTINEL_BIN" "${args[@]}"
+        code=$?
+        set -e
+        echo "exit-code=$code" >> "$GITHUB_OUTPUT"
+
+    - name: Upload report
+      if: always() && inputs.upload-report == 'true'
+      uses: actions/upload-artifact@v4
+      with:
+        name: a11y-sentinel-report
+        path: ${{ inputs.output-dir }}
+        if-no-files-found: ignore
+
+    - name: Set result
+      shell: bash
+      env:
+        CODE: ${{ steps.audit.outputs.exit-code }}
+        FAIL_ON_INCOMPLETE: ${{ inputs.fail-on-incomplete }}
+      run: |
+        case "$CODE" in
+          0) echo "Audit passed." ;;
+          1) echo "::error::Accessibility thresholds exceeded. See the report artifact."; exit 1 ;;
+          2) echo "::error::The audit could not run. See the log above."; exit 2 ;;
+          3) if [ "$FAIL_ON_INCOMPLETE" = "true" ]; then echo "::error::Audit results are incomplete. See the warnings above."; exit 3; else echo "::warning::Audit results are incomplete."; fi ;;
+          *) echo "::error::Unexpected exit code $CODE"; exit 1 ;;
+        esac

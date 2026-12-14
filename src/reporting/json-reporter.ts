@@ -1,4 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
+import { VERSION } from '../version.js';
 import { dirname } from 'node:path';
 import type { Finding, FindingGroup, Scorecard, SentinelConfig, AuditReport } from '../core/types.js';
 
@@ -11,7 +12,7 @@ export function writeJsonReport(
 ) {
   const report: AuditReport = {
     metadata: {
-      toolVersion: '0.1.0',
+      toolVersion: VERSION,
       auditDate: new Date().toISOString(),
       baseUrl: config.baseUrl,
       routesAudited: config.routes.map((r) => r.name),

@@ -1,33 +1,57 @@
 {
   "name": "a11y-sentinel",
   "version": "0.1.0",
-  "description": "Multi-layer accessibility auditing CLI — axe-core + interaction testing + artifact export for AI analysis",
+  "description": "Accessibility audits in a real browser: axe-core plus automated keyboard, form and modal testing, with CI-ready exit codes and AI-ready artifacts",
   "type": "module",
-  "main": "dist/cli/index.js",
-  "files": ["dist", "README.md"],
-  "engines": { "node": ">=18" },
   "bin": {
     "a11y-sentinel": "./dist/cli/index.js"
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.map",
+    "README.md",
+    "LICENSE",
+    "CHANGELOG.md"
+  ],
+  "engines": {
+    "node": ">=20"
   },
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
+    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:integration": "vitest run --config vitest.integration.config.ts",
-    "lint": "eslint src/ --ext .ts",
-    "postinstall": "playwright install chromium"
+    "lint": "eslint src tests",
+    "typecheck": "tsc --noEmit",
+    "prepack": "npm run clean && npm run build"
   },
   "keywords": [
     "accessibility",
     "a11y",
     "wcag",
+    "wcag2",
+    "axe",
     "axe-core",
     "playwright",
-    "audit"
+    "audit",
+    "cli",
+    "ci",
+    "github-action",
+    "keyboard-navigation",
+    "focus"
   ],
-  "author": "",
+  "author": "Shankar Sridhar (https://github.com/shankarsridhar)",
   "license": "MIT",
+  "homepage": "https://github.com/shankarsridhar/a11y-sentinel#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/shankarsridhar/a11y-sentinel.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shankarsridhar/a11y-sentinel/issues"
+  },
   "dependencies": {
     "@axe-core/playwright": "^4.11.1",
     "chalk": "^5.6.2",

@@ -41,7 +41,9 @@ export async function runAuditPipeline(
 
   let browser;
   try {
-    browser = await launchBrowser();
+    spinner.text = 'Launching browser...';
+    browser = await launchBrowser({ onInstallStart: () => spinner.stop() });
+    spinner.start();
   } catch (err) {
     spinner.fail('Failed to launch browser.');
     logger.error((err as Error).message);

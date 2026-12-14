@@ -1,4 +1,6 @@
+import { existsSync } from 'node:fs';
 import { loadConfig, ConfigError } from '../../config/loader.js';
+import { DEFAULT_CONFIG_FILENAME } from '../../config/defaults.js';
 import { setVerbose } from '../../utils/logger.js';
 import * as logger from '../../utils/logger.js';
 import type { SentinelConfig } from '../../core/types.js';
@@ -23,60 +25,94 @@ function deriveRouteName(url: string): string {
   }
 }
 
+const FORMATS = ['terminal', 'json', 'html'] as const;
+const LAYERS = ['axe-core', 'interaction'] as const;
+type Format = typeof FORMATS[number];
+
+/** Accepts "example.com" as well as "https://example.com". */
+export function normalizeUrl(input: string): string {
+  const trimmed = input.trim();
+  const withScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  const url = new URL(withScheme);
+  if (url.protocol !== 'http:' && url.protocol !== 'https:') {
+    throw new Error(`Only http and https URLs can be audited (got ${url.protocol})`);
+  }
+  return url.href;
+}
+
+export function parseFormats(value: string): Format[] {
+  const formats = value.split(',').map((f) => f.trim()).filter(Boolean);
+  const unknown = formats.filter((f) => !(FORMATS as readonly string[]).includes(f));
+  if (unknown.length > 0) {
+    throw new Error(`Unknown format "${unknown.join(', ')}". Use one or more of: ${FORMATS.join(', ')}`);
+  }
+  return formats as Format[];
+}
+
 function buildConfigFromUrl(url: string, opts: AuditOptions): SentinelConfig {
   const urlObj = new URL(url);
   return {
     baseUrl: `${urlObj.protocol}//${urlObj.host}`,
-    routes: [{ path: urlObj.pathname, name: deriveRouteName(url) }],
+    routes: [{ path: `${urlObj.pathname}${urlObj.search}`, name: deriveRouteName(url) }],
     output: {
       dir: opts.outputDir ?? './a11y-reports',
-      formats: opts.format
-        ? (opts.format.split(',') as NonNullable<SentinelConfig['output']>['formats'])
-        : ['terminal'],
+      formats: ['terminal'],
       embedScreenshots: true,
     },
   };
+}
+
+function fail(message: string): never {
+  logger.error(message);
+  process.exit(2);
 }
 
 export async function runAudit(opts: AuditOptions) {
   if (opts.verbose) setVerbose(true);
 
   let config: SentinelConfig;
+  const configPath = opts.config ?? (!opts.url && existsSync(DEFAULT_CONFIG_FILENAME) ? DEFAULT_CONFIG_FILENAME : undefined);
 
   if (opts.url) {
     try {
-      config = buildConfigFromUrl(opts.url, opts);
-    } catch {
-      logger.error('Invalid URL provided.');
-      process.exit(2);
-    }
-  } else if (opts.config) {
-    try {
-      config = loadConfig(opts.config);
+      config = buildConfigFromUrl(normalizeUrl(opts.url), opts);
     } catch (err) {
-      if (err instanceof ConfigError) {
-        logger.error(err.message);
-        process.exit(2);
-      }
+      fail(`Invalid URL "${opts.url}": ${(err as Error).message}`);
+    }
+  } else if (configPath) {
+    try {
+      config = loadConfig(configPath);
+    } catch (err) {
+      if (err instanceof ConfigError) fail(err.message);
       throw err;
     }
   } else {
-    logger.error('Provide --url or --config.');
-    process.exit(2);
+    fail(
+      'Nothing to audit. Pass a URL, for example:\n' +
+      '  npx a11y-sentinel https://example.com\n' +
+      `or create a config with "npx a11y-sentinel init" and run again.`,
+    );
   }
 
+  let formats: Format[] = config.output?.formats ?? ['terminal'];
   if (opts.format) {
-    config.output = {
-      ...config.output!,
-      formats: opts.format.split(',') as NonNullable<SentinelConfig['output']>['formats'],
-    };
+    try {
+      formats = parseFormats(opts.format);
+    } catch (err) {
+      fail((err as Error).message);
+    }
   }
+  if (opts.open && !formats.includes('html')) formats = [...formats, 'html'];
+  config.output = { ...config.output!, formats };
   if (opts.outputDir) {
     config.output = { ...config.output!, dir: opts.outputDir };
   }
 
+  if (opts.layer && !(LAYERS as readonly string[]).includes(opts.layer)) {
+    fail(`Unknown layer "${opts.layer}". Use ${LAYERS.join(' or ')}.`);
+  }
   const layers = opts.layer
-    ? [opts.layer as 'axe-core' | 'interaction']
+    ? [opts.layer as typeof LAYERS[number]]
     : undefined;
 
   // Dynamically import orchestrator to avoid circular deps at module load
