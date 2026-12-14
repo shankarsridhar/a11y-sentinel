@@ -21,6 +21,7 @@ All notable changes to this project are documented here. The format follows
 - The first-run download uses the Playwright version bundled with a11y-sentinel, so the browser build always matches.
 - Clear, actionable errors for a bad URL, an unknown `--format` or `--layer`, and a browser that can't launch.
 - `--open` adds `html` to the formats automatically.
+- Playwright 1.66 (needed for Ubuntu 26.04, the current GitHub `ubuntu-latest`) and axe-core 4.14.
 - Node.js 20 or newer is required (dependencies already needed it).
 - Header `auth` is sent only to `baseUrl`'s domain and its subdomains, no longer to third-party hosts the page loads.
 - A mistyped command (`a11y-sentinel inti`) now gets a clear message instead of being audited as a URL.

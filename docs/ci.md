@@ -131,6 +131,6 @@ a11y:
 <details>
 <summary>Running in a container</summary>
 
-Playwright's official image, `mcr.microsoft.com/playwright`, already has Chromium's system libraries, so you only need `npx a11y-sentinel install-browser` (no `--with-deps`). If the image's Playwright version matches the one a11y-sentinel uses (1.58.2 in a11y-sentinel 0.1.0), Chromium is already there and nothing is downloaded.
+Playwright's official image, `mcr.microsoft.com/playwright`, already has Chromium's system libraries, so you only need `npx a11y-sentinel install-browser` (no `--with-deps`). It downloads Chromium only when the image doesn't already have the build a11y-sentinel needs.
 
 </details>
