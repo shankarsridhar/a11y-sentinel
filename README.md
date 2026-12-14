@@ -297,7 +297,7 @@ a11y-sentinel/
 │   ├── reporting/        # Aggregator, scorecard, terminal/JSON/HTML reporters, artifact exporter
 │   └── utils/            # Logger, screenshot capture, accessibility tree extraction
 ├── tests/
-│   ├── unit/             # Config loader, aggregator, scorecard (18 tests)
+│   ├── unit/             # Config loader, aggregator, scorecard, orchestrator, interaction tester (23 tests)
 │   └── integration/      # W3C BAD page audits, exit codes, artifact verification (6 tests)
 ├── package.json
 ├── tsconfig.json

@@ -28,6 +28,8 @@ export async function runAuditPipeline(
   const formats = config.output?.formats ?? ['terminal'];
 
   let allFindings: Finding[] = [];
+  let loadedRoutes = 0;
+  let interactionErrorCount = 0;
   let totalPassed = 0;
   let totalRules = 0;
   const reportPaths: string[] = [];
@@ -57,10 +59,12 @@ export async function runAuditPipeline(
       spinner.text = `Auditing ${routeLabel} — loading page...`;
       try {
         await navigateToRoute(page, config.baseUrl, route);
-      } catch {
-        logger.warn(`Skipping ${route.name}: failed to load ${route.path}`);
+      } catch (err) {
+        const reason = err instanceof Error ? err.message.split('\n')[0] : String(err);
+        logger.warn(`Skipping ${route.name}: failed to load ${route.path} (${reason})`);
         continue;
       }
+      loadedRoutes++;
 
       // Capture initial artifacts
       spinner.text = `Auditing ${routeLabel} — capturing artifacts...`;
@@ -94,15 +98,19 @@ export async function runAuditPipeline(
         spinner.text = `Auditing ${routeLabel} — interaction tests...`;
         try {
           const { runInteractionTests } = await import('../layers/interaction-tester.js');
-          const interactionFindings = await runInteractionTests(
+          const { findings: interactionFindings, errors } = await runInteractionTests(
             page,
             route.name,
             artifactDir,
             config.excludeRules ?? [],
           );
           allFindings.push(...interactionFindings);
-        } catch {
-          logger.debug('Interaction tests not yet available.');
+          interactionErrorCount += errors.length;
+        } catch (err) {
+          interactionErrorCount++;
+          logger.warn(
+            `Interaction tests failed for ${route.name}: ${err instanceof Error ? err.message : String(err)}`,
+          );
         }
       }
 
@@ -128,6 +136,19 @@ export async function runAuditPipeline(
   }
 
   spinner.stop();
+
+  if (loadedRoutes === 0) {
+    logger.error(
+      `No pages loaded: all ${config.routes.length} route(s) failed to load, so there are no results to report.`,
+    );
+    return 2;
+  }
+
+  if (interactionErrorCount > 0) {
+    logger.warn(
+      `${interactionErrorCount} interaction check(s) crashed, so these results are incomplete.`,
+    );
+  }
 
   // Dedup + group
   allFindings = dedup(allFindings);
