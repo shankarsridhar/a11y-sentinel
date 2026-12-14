@@ -28,6 +28,10 @@ export async function runAuditPipeline(
   const formats = config.output?.formats ?? ['terminal'];
 
   let allFindings: Finding[] = [];
+  let loadedRoutes = 0;
+  // Everything that left the results incomplete. Printed after the spinner
+  // stops so the messages don't garble its line, and turned into exit code 3.
+  const problems: string[] = [];
   let totalPassed = 0;
   let totalRules = 0;
   const reportPaths: string[] = [];
@@ -53,24 +57,26 @@ export async function runAuditPipeline(
       const routeLabel = `${route.name} (${i + 1}/${config.routes.length})`;
       const artifactDir = getArtifactDir(outputDir, route.name);
 
-      // Navigate
+      // Navigate and capture the initial state. A route that fails here is skipped.
       spinner.text = `Auditing ${routeLabel} — loading page...`;
       try {
         await navigateToRoute(page, config.baseUrl, route);
-      } catch {
-        logger.warn(`Skipping ${route.name}: failed to load ${route.path}`);
+      } catch (err) {
+        problems.push(`Skipped ${route.name}: failed to load ${route.path} (${firstLine(err)})`);
         continue;
       }
 
-      // Capture initial artifacts
       spinner.text = `Auditing ${routeLabel} — capturing artifacts...`;
-      await captureClean(page, join(artifactDir, 'screenshot-initial.png'));
-
-      const tree = await extractA11yTree(page);
-      saveA11yTree(tree, join(artifactDir, 'a11y-tree-initial.yaml'));
-
-      const summary = extractSummary(tree);
-      saveSummary(artifactDir, summary);
+      try {
+        await captureClean(page, join(artifactDir, 'screenshot-initial.png'));
+        const tree = await extractA11yTree(page);
+        saveA11yTree(tree, join(artifactDir, 'a11y-tree-initial.yaml'));
+        saveSummary(artifactDir, extractSummary(tree));
+      } catch (err) {
+        problems.push(`Skipped ${route.name}: page loaded but could not be captured (${firstLine(err)})`);
+        continue;
+      }
+      loadedRoutes++;
 
       // Layer 1: axe-core
       if (runAxe) {
@@ -85,24 +91,27 @@ export async function runAuditPipeline(
           totalPassed += passedCount;
           totalRules += totalCount;
         } catch (err) {
-          logger.warn(`axe-core scan failed for ${route.name}: ${(err as Error).message}`);
+          problems.push(`axe-core scan crashed on ${route.name} (${firstLine(err)})`);
         }
       }
 
-      // Layer 2: interaction tests (Phase 3)
+      // Layer 2: interaction tests
       if (runInteraction) {
         spinner.text = `Auditing ${routeLabel} — interaction tests...`;
         try {
           const { runInteractionTests } = await import('../layers/interaction-tester.js');
-          const interactionFindings = await runInteractionTests(
+          const { findings: interactionFindings, errors } = await runInteractionTests(
             page,
             route.name,
             artifactDir,
             config.excludeRules ?? [],
           );
           allFindings.push(...interactionFindings);
-        } catch {
-          logger.debug('Interaction tests not yet available.');
+          for (const e of errors) {
+            problems.push(`Interaction check "${e.check}" crashed on ${route.name} (${e.message})`);
+          }
+        } catch (err) {
+          problems.push(`All interaction checks crashed on ${route.name} (${firstLine(err)})`);
         }
       }
 
@@ -113,11 +122,15 @@ export async function runAuditPipeline(
         .filter((s) => s && !s.includes(','));
       const uniqueSelectors = [...new Set(violatingSelectors)];
       if (uniqueSelectors.length > 0) {
-        await captureAnnotated(
-          page,
-          uniqueSelectors,
-          join(artifactDir, 'screenshot-annotated.png'),
-        );
+        try {
+          await captureAnnotated(
+            page,
+            uniqueSelectors,
+            join(artifactDir, 'screenshot-annotated.png'),
+          );
+        } catch (err) {
+          logger.debug(`Annotated screenshot failed for ${route.name}: ${firstLine(err)}`);
+        }
       }
     }
 
@@ -128,6 +141,21 @@ export async function runAuditPipeline(
   }
 
   spinner.stop();
+
+  for (const problem of problems) logger.warn(problem);
+
+  if (loadedRoutes === 0) {
+    logger.error(
+      `No pages loaded: all ${config.routes.length} route(s) failed, so there are no results to report.`,
+    );
+    return 2;
+  }
+
+  if (problems.length > 0) {
+    logger.warn(
+      `${problems.length} problem(s) above left these results incomplete; exiting with code 3.`,
+    );
+  }
 
   // Dedup + group
   allFindings = dedup(allFindings);
@@ -173,7 +201,7 @@ export async function runAuditPipeline(
     exec(`${cmd} ${htmlPath}`);
   }
 
-  // Exit code
+  // Exit code: thresholds exceeded wins, then incomplete results, then pass.
   if (config.thresholds) {
     const { maxCritical, maxMajor } = config.thresholds;
     if (
@@ -184,7 +212,12 @@ export async function runAuditPipeline(
     }
   }
 
-  return 0;
+  return problems.length > 0 ? 3 : 0;
+}
+
+function firstLine(err: unknown): string {
+  // Playwright errors carry a multi-line call log; the first line is the reason.
+  return (err instanceof Error ? err.message : String(err)).split('\n')[0];
 }
 
 // chalk is used late in function — import at top level

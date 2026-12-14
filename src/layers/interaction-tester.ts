@@ -10,29 +10,54 @@ import { captureClean } from '../utils/screenshot.js';
 import { extractA11yTree, saveA11yTree } from '../utils/a11y-tree.js';
 import * as logger from '../utils/logger.js';
 
+/** A check that crashed, so its part of the audit is missing from the results. */
+export interface InteractionError {
+  check: 'keyboard-nav' | 'form' | 'modal' | 'dynamic-content';
+  route: string;
+  message: string;
+}
+
+export interface InteractionResult {
+  findings: Finding[];
+  errors: InteractionError[];
+}
+
+async function runCheck(
+  check: InteractionError['check'],
+  route: string,
+  errors: InteractionError[],
+  fn: () => Promise<void>,
+): Promise<void> {
+  try {
+    await fn();
+  } catch (err) {
+    // First line only: Playwright errors carry a multi-line call log.
+    const message = (err instanceof Error ? err.message : String(err)).split('\n')[0];
+    errors.push({ check, route, message });
+    logger.debug(`Interaction check "${check}" crashed on ${route}: ${message}`);
+  }
+}
+
 export async function runInteractionTests(
   page: Page,
   route: string,
   artifactDir: string,
   excludeRules: string[],
-): Promise<Finding[]> {
+): Promise<InteractionResult> {
   const findings: Finding[] = [];
+  const errors: InteractionError[] = [];
 
-  // Keyboard navigation
-  try {
-    const { findings: kbFindings, tabOrder } = await testKeyboardNav(page, route);
+  await runCheck('keyboard-nav', route, errors, async () => {
+    const { findings: kbFindings } = await testKeyboardNav(page, route);
     findings.push(...kbFindings);
 
     // Capture post-tab-through state
     await captureClean(page, join(artifactDir, 'screenshot-after-tab-through.png'));
     const tree = await extractA11yTree(page);
     saveA11yTree(tree, join(artifactDir, 'a11y-tree-after-tab-through.yaml'));
-  } catch (err) {
-    logger.debug(`Keyboard nav test failed for ${route}: ${(err as Error).message}`);
-  }
+  });
 
-  // Form interaction
-  try {
+  await runCheck('form', route, errors, async () => {
     const formFindings = await testForms(page, route);
     findings.push(...formFindings);
 
@@ -47,25 +72,15 @@ export async function runInteractionTests(
       );
       findings.push(...postFormAxe);
     }
-  } catch (err) {
-    logger.debug(`Form test failed for ${route}: ${(err as Error).message}`);
-  }
+  });
 
-  // Modal dialog
-  try {
-    const modalFindings = await testModals(page, route);
-    findings.push(...modalFindings);
-  } catch (err) {
-    logger.debug(`Modal test failed for ${route}: ${(err as Error).message}`);
-  }
+  await runCheck('modal', route, errors, async () => {
+    findings.push(...(await testModals(page, route)));
+  });
 
-  // Dynamic content
-  try {
-    const dynFindings = await testDynamicContent(page, route);
-    findings.push(...dynFindings);
-  } catch (err) {
-    logger.debug(`Dynamic content test failed for ${route}: ${(err as Error).message}`);
-  }
+  await runCheck('dynamic-content', route, errors, async () => {
+    findings.push(...(await testDynamicContent(page, route)));
+  });
 
-  return findings;
+  return { findings, errors };
 }
