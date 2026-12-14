@@ -45,5 +45,5 @@ action.yml      The GitHub Action
 
 1. Move the **Unreleased** notes in CHANGELOG.md under a new version heading.
 2. `npm version <patch|minor|major>`, which updates package.json and creates the `vX.Y.Z` tag.
-3. `git push --follow-tags`. The Release workflow checks, tests and publishes to npm (it needs the `NPM_TOKEN` repository secret).
+3. `git push --follow-tags`. The Release workflow checks, tests and publishes to npm (it needs the `NPM_TOKEN` repository secret, an npm granular access token with read and write access and "Bypass two-factor authentication" checked).
 4. Create a GitHub release from the tag, so the Action shows up for `uses: shankarsridhar/a11y-sentinel@vX.Y.Z`.
