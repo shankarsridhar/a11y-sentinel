@@ -6,7 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.1.0] - 2026-12-15
+
+First public release on npm.
+
 ### Added
+- axe-core scan in Chromium; keyboard, form, modal and live-region interaction tests; terminal, JSON and HTML reports; AI-ready artifacts.
 - `npx a11y-sentinel <url>` runs an audit directly; `audit` is now the default command.
 - URLs without a scheme (`example.com`) are treated as `https://`, and local ones (`localhost:3000`) as `http://`.
 - `install-browser` command to download Chromium ahead of time (`--with-deps` adds Linux system libraries).
@@ -30,11 +35,6 @@ All notable changes to this project are documented here. The format follows
 - A failed screenshot inside an interaction check no longer marks that check as crashed.
 - An audit where no page loaded used to report a clean pass; it now exits `2` with an error.
 - Crashes in interaction checks were hidden; they are now reported as warnings.
-
-## [0.1.0] - 2026-02-22
-
-### Added
-- First version: axe-core scan in Chromium, keyboard, form, modal and live-region interaction tests, terminal, JSON and HTML reports, and AI-ready artifacts.
 
 [Unreleased]: https://github.com/shankarsridhar/a11y-sentinel/compare/v0.1.0...HEAD
 [0.1.0]: https://github.com/shankarsridhar/a11y-sentinel/releases/tag/v0.1.0
