@@ -4,7 +4,7 @@
   "description": "Accessibility audits in a real browser: axe-core plus automated keyboard, form and modal testing, with CI-ready exit codes and AI-ready artifacts",
   "type": "module",
   "bin": {
-    "a11y-sentinel": "./dist/cli/index.js"
+    "a11y-sentinel": "dist/cli/index.js"
   },
   "files": [
     "dist",
