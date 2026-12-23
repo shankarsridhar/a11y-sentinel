@@ -40,11 +40,15 @@ export async function walkTabOrder(page: Page, maxTabs = MAX_TABS): Promise<Keyb
   await page.evaluate(installPageHelpers, CANDIDATE_SELECTOR);
   const expected = await page.evaluate(() => (window as any).__a11ySentinel.expectedCount() as number); // eslint-disable-line @typescript-eslint/no-explicit-any
 
-  await page.evaluate(() => {
-    (document.activeElement as HTMLElement | null)?.blur();
-    document.body.focus();
-  });
+  await page.evaluate(() => (window as any).__a11ySentinel.resetStart()); // eslint-disable-line @typescript-eslint/no-explicit-any
+  try {
+    return await walkFromStart(page, maxTabs, expected);
+  } finally {
+    await page.evaluate(() => (window as any).__a11ySentinel.removeStart()); // eslint-disable-line @typescript-eslint/no-explicit-any
+  }
+}
 
+async function walkFromStart(page: Page, maxTabs: number, expected: number): Promise<KeyboardWalk> {
   const stops: PageStop[] = [];
   const seen = new Set<number>();
   let previousId: number | null = null;
@@ -66,7 +70,7 @@ export async function walkTabOrder(page: Page, maxTabs = MAX_TABS): Promise<Keyb
 
     if (stop.id === previousId) {
       // Focus moves inside an iframe while the outer page still reports the iframe.
-      if (!stop.isFrame && ++repeats >= 2 && expected >= 2) {
+      if (!stop.isFrame && ++repeats >= 2 && (expected >= 2 || stops.length >= 2)) {
         return { stops, completed: false, trap: stop };
       }
       continue;
@@ -143,14 +147,16 @@ export async function testKeyboardNav(
       id: findingId('2.1.2', walk.trap.selector, route),
       wcagCriterion: '2.1.2',
       severity: 'critical',
-      confidence: 'high',
+      confidence: walk.trap.capturesTab ? 'medium' : 'high',
       sourceLayer: 'interaction',
       route,
       selector: walk.trap.selector,
       accessibleName: walk.trap.name,
       description: 'Keyboard trap: pressing Tab keeps focus on the same element',
       impact: 'critical',
-      fixSuggestion: 'Let Tab and Shift+Tab move focus away from this element.',
+      fixSuggestion: walk.trap.capturesTab
+        ? 'If Tab is used inside this editor, make sure another key (often Escape) moves focus out, and tell users which one.'
+        : 'Let Tab and Shift+Tab move focus away from this element.',
       screenshotRef: null,
       stateContext: 'keyboard navigation',
     });

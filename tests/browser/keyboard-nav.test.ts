@@ -46,7 +46,13 @@ const GAP_LIKE = `
     </div>
     <shop-widget></shop-widget>
     <iframe title="Ad" srcdoc="<a href='#1'>one</a> <a href='#2'>two</a> <a href='#3'>three</a>"></iframe>
-    <p>Read our <a href="#policy">return policy</a> before you buy.</p>
+    <p>Read our <a href="#policy" style="display:inline; padding:0; margin:0">return policy</a> before you buy.</p>
+    <form>
+      <fieldset disabled><input aria-label="Gift card"><button>Apply</button></fieldset>
+      <label><input type="radio" name="ship" class="opt" checked> Standard</label>
+      <label><input type="radio" name="ship" class="opt"> Express</label>
+      <label><input type="radio" name="ship" class="opt"> Overnight</label>
+    </form>
     <div aria-live="polite" class="sitewide-live"></div>
     <div role="status" aria-live="assertive">Saved</div>
   </main>
@@ -87,9 +93,27 @@ describe('keyboard walk on a Gap-like page', () => {
   });
 
   it('exempts a link inside text from the touch-target check', async () => {
-    const { findings } = await testKeyboardNav(await load(GAP_LIKE), 'Home');
+    const p = await load(GAP_LIKE);
+    const walk = await walkTabOrder(p);
+    const policy = walk.stops.find((s) => s.name === 'return policy');
+    expect(policy?.box?.height).toBeLessThan(24); // would fail the check without the exemption
+    expect(policy?.inlineInText).toBe(true);
+    const { findings } = await testKeyboardNav(p, 'Home');
     const small = findings.filter((f) => f.wcagCriterion === '2.5.8').map((f) => f.accessibleName);
     expect(small).not.toContain('return policy');
+  });
+
+  it('gives buttons in two copies of a web component different selectors', async () => {
+    const walk = await walkTabOrder(await load('<shop-widget id="w1"></shop-widget><shop-widget id="w2"></shop-widget>' + GAP_LIKE.slice(GAP_LIKE.indexOf('<script>'))));
+    const sizeM = walk.stops.filter((s) => s.name === 'Size M').map((s) => s.selector);
+    expect(sizeM).toHaveLength(2);
+    expect(new Set(sizeM).size).toBe(2);
+  });
+
+  it('starts from the top even when a field has autofocus', async () => {
+    const p = await load('<a href="#1">Top link</a><input autofocus aria-label="Search"><a href="#2">Bottom link</a>');
+    const { findings } = await testKeyboardNav(p, 'Home');
+    expect(findings.filter((f) => f.wcagCriterion === '2.1.1')).toEqual([]);
   });
 });
 

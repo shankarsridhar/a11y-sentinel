@@ -12,6 +12,8 @@ export interface PageStop {
   isFrame: boolean;
   box: { width: number; height: number } | null;
   inlineInText: boolean;
+  /** Editors and text areas may use Tab themselves (allowed when another key gets out). */
+  capturesTab: boolean;
   focusStyles: Record<string, string>;
   blurStyles: Record<string, string>;
 }
@@ -51,6 +53,12 @@ export function installPageHelpers(candidateSelector: string): void {
 
   const uniqueSelector = (el: Element): string => {
     const root = el.getRootNode() as Document | ShadowRoot;
+    // Inside a web component, prefix the host so the path names one element on the page.
+    const prefix = root instanceof ShadowRoot ? `${uniqueSelector(root.host)} >>> ` : '';
+    return prefix + selectorWithin(el, root);
+  };
+
+  const selectorWithin = (el: Element, root: Document | ShadowRoot): string => {
     const isUnique = (sel: string): boolean => {
       try {
         return root.querySelectorAll(sel).length === 1;
@@ -120,7 +128,7 @@ export function installPageHelpers(candidateSelector: string): void {
   const isExpectedReachable = (el: Element): boolean => {
     const html = el as HTMLElement;
     if (html.tabIndex < 0) return false;
-    if ((el as HTMLButtonElement).disabled) return false;
+    if (el.matches(':disabled')) return false;
     if (el.closest('[inert], [aria-hidden="true"]')) return false;
     if (typeof html.checkVisibility === 'function'
       && !html.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) return false;
@@ -149,13 +157,18 @@ export function installPageHelpers(candidateSelector: string): void {
     if (!el || el === document.body || el === document.documentElement) return null;
     const tagName = el.tagName.toLowerCase();
     const isFrame = tagName === 'iframe' || tagName === 'frame';
+    const html = el as HTMLElement;
+    // Turn transitions off while reading, or an animated focus ring reads as "no change".
+    const savedTransition = html.style?.transition ?? '';
+    if (html.style) html.style.transition = 'none';
     const focusStyles = focusStyleOf(el);
     let blurStyles = focusStyles;
     if (!isFrame) {
-      (el as HTMLElement).blur();
+      html.blur();
       blurStyles = focusStyleOf(el);
-      (el as HTMLElement).focus({ preventScroll: true });
+      html.focus({ preventScroll: true });
     }
+    if (html.style) html.style.transition = savedTransition;
     const rect = el.getBoundingClientRect();
     const parentText = el.parentElement?.textContent?.trim().length ?? 0;
     const ownText = el.textContent?.trim().length ?? 0;
@@ -166,7 +179,8 @@ export function installPageHelpers(candidateSelector: string): void {
       name: accessibleName(el),
       isFrame,
       box: rect.width > 0 ? { width: rect.width, height: rect.height } : null,
-      inlineInText: getComputedStyle(el).display === 'inline' && parentText > ownText + 1,
+      inlineInText: tagName === 'a' && getComputedStyle(el).display === 'inline' && parentText > ownText + 1,
+      capturesTab: tagName === 'textarea' || (el as HTMLElement).isContentEditable || el.getAttribute('role') === 'textbox',
       focusStyles,
       blurStyles,
     };
@@ -175,12 +189,43 @@ export function installPageHelpers(candidateSelector: string): void {
   const expectedCount = (): number =>
     Array.from(document.querySelectorAll(candidateSelector)).filter(isExpectedReachable).length;
 
+  // Tab stops on one radio button per group; the arrow keys move between the rest.
+  const radioGroup = (el: Element): string | null => {
+    if (!(el instanceof HTMLInputElement) || el.type !== 'radio' || !el.name) return null;
+    return `${el.form ? idOf(el.form) : 0}|${el.name}`;
+  };
+
   const unreachable = (visitedIds: number[]): unknown => {
     const visited = new Set(visitedIds);
-    return Array.from(document.querySelectorAll(candidateSelector))
+    const candidates = Array.from(document.querySelectorAll(candidateSelector));
+    const reachedGroups = new Set(candidates
+      .filter((el) => visited.has(idOf(el)))
+      .map(radioGroup)
+      .filter((g): g is string => g !== null));
+    return candidates
       .filter((el) => isExpectedReachable(el) && !visited.has(idOf(el)))
+      .filter((el) => {
+        const group = radioGroup(el);
+        return group === null || !reachedGroups.has(group);
+      })
       .map((el) => ({ selector: uniqueSelector(el), name: accessibleName(el) }));
   };
 
-  w.__a11ySentinel = { idOf, uniqueSelector, accessibleName, readStop, expectedCount, unreachable };
+  // Focus a throwaway element at the top of the page so the first Tab starts
+  // from the beginning, even if something (like autofocus) moved focus.
+  const resetStart = (): void => {
+    (document.activeElement as HTMLElement | null)?.blur();
+    const marker = document.createElement('span');
+    marker.tabIndex = -1;
+    marker.setAttribute('data-a11y-sentinel-start', '');
+    document.body.prepend(marker);
+    marker.focus({ preventScroll: true });
+  };
+  const removeStart = (): void => {
+    document.querySelector('[data-a11y-sentinel-start]')?.remove();
+  };
+
+  w.__a11ySentinel = {
+    idOf, uniqueSelector, accessibleName, readStop, expectedCount, unreachable, resetStart, removeStart,
+  };
 }
