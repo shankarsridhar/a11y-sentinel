@@ -83,7 +83,7 @@ const TEMPLATE = `<!DOCTYPE html>
     <div class="finding-group">
       <div class="finding-header">
         <span class="severity-dot" style="background:{{severityColor this.severity}}"></span>
-        <span class="criterion">{{this.wcagCriterion}}</span>
+        <span class="criterion">{{this.criteria}}</span>
         <span class="desc">{{truncate this.description 80}}</span>
         <span class="count-badge">{{this.count}}</span>
       </div>

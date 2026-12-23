@@ -1,6 +1,13 @@
 import { createHash } from 'node:crypto';
 import type { Page } from 'playwright';
 import type { Finding } from '../../core/types.js';
+import * as logger from '../../utils/logger.js';
+import {
+  CANDIDATE_SELECTOR,
+  installPageHelpers,
+  type PageStop,
+  type UnreachableElement,
+} from './page-helpers.js';
 
 function findingId(wcag: string, selector: string, route: string): string {
   return createHash('sha256')
@@ -9,72 +16,79 @@ function findingId(wcag: string, selector: string, route: string): string {
     .slice(0, 12);
 }
 
-interface TabStop {
-  selector: string;
-  tagName: string;
-  role: string;
-  name: string;
-  boundingBox: { width: number; height: number } | null;
-  focusStyles: Record<string, string>;
-  blurStyles: Record<string, string>;
-}
+/** Enough for large pages; past this the walk can't tell what's unreachable. */
+export const MAX_TABS = 400;
 
-async function getElementInfo(page: Page): Promise<TabStop | null> {
-  return page.evaluate(() => {
-    const el = document.activeElement;
-    if (!el || el === document.body) return null;
-
-    const cs = getComputedStyle(el);
-    const focusStyles: Record<string, string> = {
-      outline: cs.outline,
-      outlineColor: cs.outlineColor,
-      outlineWidth: cs.outlineWidth,
-      boxShadow: cs.boxShadow,
-      border: cs.border,
-      borderColor: cs.borderColor,
-    };
-
-    const rect = el.getBoundingClientRect();
-
-    // Build a CSS selector
-    let selector = el.tagName.toLowerCase();
-    if (el.id) {
-      selector += `#${el.id}`;
-    } else if (el.className && typeof el.className === 'string') {
-      selector += '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.');
-    }
-
-    return {
-      selector,
-      tagName: el.tagName.toLowerCase(),
-      role: el.getAttribute('role') ?? '',
-      name: el.getAttribute('aria-label') ?? el.textContent?.trim().slice(0, 50) ?? '',
-      boundingBox: rect.width > 0 ? { width: rect.width, height: rect.height } : null,
-      focusStyles,
-      blurStyles: {} as Record<string, string>, // will be populated after blur
-    };
-  });
-}
-
-async function getBlurStyles(page: Page, selector: string): Promise<Record<string, string>> {
-  return page.evaluate((sel) => {
-    const el = document.querySelector(sel);
-    if (!el) return { outline: '', outlineColor: '', outlineWidth: '', boxShadow: '', border: '', borderColor: '' };
-    (el as HTMLElement).blur();
-    const cs = getComputedStyle(el);
-    return {
-      outline: cs.outline,
-      outlineColor: cs.outlineColor,
-      outlineWidth: cs.outlineWidth,
-      boxShadow: cs.boxShadow,
-      border: cs.border,
-      borderColor: cs.borderColor,
-    };
-  }, selector);
+export interface KeyboardWalk {
+  stops: PageStop[];
+  /** Focus wrapped back to the start (or left the page), so every reachable element was seen. */
+  completed: boolean;
+  /** The element focus got stuck on, if any. */
+  trap: PageStop | null;
 }
 
 function hasFocusIndicator(focused: Record<string, string>, blurred: Record<string, string>): boolean {
   return Object.keys(focused).some((key) => focused[key] !== blurred[key]);
+}
+
+/**
+ * Presses Tab through the page and records each element that takes focus.
+ * Elements are told apart by identity inside the page, not by CSS selector,
+ * because sites with generated class names give many elements the same one.
+ */
+export async function walkTabOrder(page: Page, maxTabs = MAX_TABS): Promise<KeyboardWalk> {
+  await page.evaluate(installPageHelpers, CANDIDATE_SELECTOR);
+  const expected = await page.evaluate(() => (window as any).__a11ySentinel.expectedCount() as number); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+  await page.evaluate(() => (window as any).__a11ySentinel.resetStart()); // eslint-disable-line @typescript-eslint/no-explicit-any
+  try {
+    return await walkFromStart(page, maxTabs, expected);
+  } finally {
+    await page.evaluate(() => (window as any).__a11ySentinel.removeStart()); // eslint-disable-line @typescript-eslint/no-explicit-any
+  }
+}
+
+async function walkFromStart(page: Page, maxTabs: number, expected: number): Promise<KeyboardWalk> {
+  const stops: PageStop[] = [];
+  const seen = new Set<number>();
+  let previousId: number | null = null;
+  let repeats = 0;
+  let emptySteps = 0;
+
+  for (let i = 0; i < maxTabs; i++) {
+    await page.keyboard.press('Tab');
+    const stop = await page.evaluate(() => (window as any).__a11ySentinel.readStop() as PageStop | null); // eslint-disable-line @typescript-eslint/no-explicit-any
+
+    if (!stop) {
+      // Focus left the page content. Twice in a row means the order is exhausted.
+      emptySteps++;
+      if (emptySteps >= 2 && stops.length > 0) return { stops, completed: true, trap: null };
+      if (emptySteps >= 3) return { stops, completed: true, trap: null }; // nothing focusable
+      continue;
+    }
+    emptySteps = 0;
+
+    if (stop.id === previousId) {
+      // Focus moves inside an iframe while the outer page still reports the iframe.
+      if (!stop.isFrame && ++repeats >= 2 && (expected >= 2 || stops.length >= 2)) {
+        return { stops, completed: false, trap: stop };
+      }
+      continue;
+    }
+    repeats = 0;
+    previousId = stop.id;
+
+    if (seen.has(stop.id)) {
+      // Back at an element we already visited: the order wrapped around.
+      // If it wrapped to the first stop, the walk covered everything.
+      return { stops, completed: stop.id === stops[0]?.id, trap: null };
+    }
+    seen.add(stop.id);
+    stops.push(stop);
+  }
+
+  logger.debug(`Keyboard walk stopped after ${maxTabs} Tab presses without wrapping around.`);
+  return { stops, completed: false, trap: null };
 }
 
 export async function testKeyboardNav(
@@ -82,76 +96,21 @@ export async function testKeyboardNav(
   route: string,
 ): Promise<{ findings: Finding[]; tabOrder: string[] }> {
   const findings: Finding[] = [];
-  const tabOrder: string[] = [];
-  const tabStops: TabStop[] = [];
-  const consecutiveSame: string[] = [];
+  const walk = await walkTabOrder(page);
 
-  const MAX_TABS = 100;
+  for (const stop of walk.stops) {
+    if (stop.isFrame) continue;
 
-  // Focus the body first
-  await page.evaluate(() => {
-    (document.activeElement as HTMLElement)?.blur();
-    document.body.focus();
-  });
-
-  for (let i = 0; i < MAX_TABS; i++) {
-    await page.keyboard.press('Tab');
-    const info = await getElementInfo(page);
-    if (!info) continue;
-
-    // Keyboard trap detection: same element 3x consecutively
-    consecutiveSame.push(info.selector);
-    if (consecutiveSame.length >= 3) {
-      const last3 = consecutiveSame.slice(-3);
-      if (last3[0] === last3[1] && last3[1] === last3[2]) {
-        findings.push({
-          id: findingId('2.1.2', info.selector, route),
-          wcagCriterion: '2.1.2',
-          severity: 'critical',
-          confidence: 'medium',
-          sourceLayer: 'interaction',
-          route,
-          selector: info.selector,
-          accessibleName: info.name,
-          description: 'Keyboard trap detected — element focused 3 times consecutively',
-          impact: 'critical',
-          fixSuggestion: 'Ensure Tab moves focus to the next interactive element without trapping.',
-          screenshotRef: null,
-          stateContext: 'keyboard navigation',
-        });
-        break; // stop — we're trapped
-      }
-    }
-
-    // Loop detection: if we see the first element again, we've looped
-    if (tabStops.length > 0 && info.selector === tabStops[0].selector && i > 2) {
-      break;
-    }
-
-    // Get blur styles for focus indicator check
-    const blurStyles = await getBlurStyles(page, info.selector);
-    info.blurStyles = blurStyles;
-
-    // Re-focus the element
-    await page.evaluate((sel) => {
-      const el = document.querySelector(sel);
-      if (el) (el as HTMLElement).focus();
-    }, info.selector);
-
-    tabStops.push(info);
-    tabOrder.push(info.selector);
-
-    // Focus indicator check
-    if (!hasFocusIndicator(info.focusStyles, blurStyles)) {
+    if (!hasFocusIndicator(stop.focusStyles, stop.blurStyles)) {
       findings.push({
-        id: findingId('2.4.7', info.selector, route),
+        id: findingId('2.4.7', stop.selector, route),
         wcagCriterion: '2.4.7',
         severity: 'major',
         confidence: 'medium',
         sourceLayer: 'interaction',
         route,
-        selector: info.selector,
-        accessibleName: info.name,
+        selector: stop.selector,
+        accessibleName: stop.name,
         description: 'No visible focus indicator — no visual change on focus',
         impact: 'serious',
         fixSuggestion: 'Add a visible focus style (outline, box-shadow, or border change).',
@@ -160,19 +119,19 @@ export async function testKeyboardNav(
       });
     }
 
-    // Touch target size check
-    if (info.boundingBox) {
-      const { width, height } = info.boundingBox;
+    // WCAG 2.5.8 exempts links inside a sentence or block of text.
+    if (stop.box && !stop.inlineInText) {
+      const { width, height } = stop.box;
       if (width < 24 || height < 24) {
         findings.push({
-          id: findingId('2.5.8', info.selector, route),
+          id: findingId('2.5.8', stop.selector, route),
           wcagCriterion: '2.5.8',
           severity: 'minor',
           confidence: 'high',
           sourceLayer: 'interaction',
           route,
-          selector: info.selector,
-          accessibleName: info.name,
+          selector: stop.selector,
+          accessibleName: stop.name,
           description: `Touch target too small: ${Math.round(width)}x${Math.round(height)}px (minimum 24x24)`,
           impact: 'minor',
           fixSuggestion: 'Increase the element size to at least 24x24 CSS pixels.',
@@ -183,58 +142,52 @@ export async function testKeyboardNav(
     }
   }
 
-  // Unreachable element detection
-  const reachable = new Set(tabStops.map((s) => s.selector));
-  const interactiveSelectors = await page.evaluate(() => {
-    const elements = document.querySelectorAll(
-      'a[href], button, input:not([type="hidden"]), select, textarea, [tabindex]:not([tabindex="-1"])',
-    );
-    return Array.from(elements).map((el) => {
-      let sel = el.tagName.toLowerCase();
-      if (el.id) sel += `#${el.id}`;
-      else if (el.className && typeof el.className === 'string') {
-        sel += '.' + el.className.trim().split(/\s+/).slice(0, 2).join('.');
-      }
-      return sel;
+  if (walk.trap) {
+    findings.push({
+      id: findingId('2.1.2', walk.trap.selector, route),
+      wcagCriterion: '2.1.2',
+      severity: 'critical',
+      confidence: walk.trap.capturesTab ? 'medium' : 'high',
+      sourceLayer: 'interaction',
+      route,
+      selector: walk.trap.selector,
+      accessibleName: walk.trap.name,
+      description: 'Keyboard trap: pressing Tab keeps focus on the same element',
+      impact: 'critical',
+      fixSuggestion: walk.trap.capturesTab
+        ? 'If Tab is used inside this editor, make sure another key (often Escape) moves focus out, and tell users which one.'
+        : 'Let Tab and Shift+Tab move focus away from this element.',
+      screenshotRef: null,
+      stateContext: 'keyboard navigation',
     });
-  });
-
-  const uniqueInteractive = [...new Set(interactiveSelectors)];
-  for (const sel of uniqueInteractive) {
-    if (!reachable.has(sel)) {
-      // Only report if the element is visible
-      const isVisible = await page.evaluate((s) => {
-        const el = document.querySelector(s);
-        if (!el) return false;
-        const rect = el.getBoundingClientRect();
-        const cs = getComputedStyle(el);
-        return (
-          rect.width > 0 &&
-          rect.height > 0 &&
-          cs.display !== 'none' &&
-          cs.visibility !== 'hidden'
-        );
-      }, sel);
-
-      if (isVisible) {
-        findings.push({
-          id: findingId('2.1.1', sel, route),
-          wcagCriterion: '2.1.1',
-          severity: 'critical',
-          confidence: 'medium',
-          sourceLayer: 'interaction',
-          route,
-          selector: sel,
-          accessibleName: '',
-          description: 'Interactive element not reachable via keyboard Tab',
-          impact: 'critical',
-          fixSuggestion: 'Ensure all interactive elements are reachable via keyboard navigation.',
-          screenshotRef: null,
-          stateContext: 'keyboard navigation',
-        });
-      }
-    }
   }
 
-  return { findings, tabOrder };
+  if (walk.completed) {
+    const visitedIds = walk.stops.map((s) => s.id);
+    const unreachable = await page.evaluate(
+      (ids) => (window as any).__a11ySentinel.unreachable(ids) as UnreachableElement[], // eslint-disable-line @typescript-eslint/no-explicit-any
+      visitedIds,
+    );
+    for (const el of unreachable) {
+      findings.push({
+        id: findingId('2.1.1', el.selector, route),
+        wcagCriterion: '2.1.1',
+        severity: 'major',
+        confidence: 'medium',
+        sourceLayer: 'interaction',
+        route,
+        selector: el.selector,
+        accessibleName: el.name,
+        description: 'Visible interactive element was never reached with the Tab key',
+        impact: 'serious',
+        fixSuggestion: 'Make sure Tab reaches this element: avoid scripts that move focus past it, and use a native control or tabindex="0".',
+        screenshotRef: null,
+        stateContext: 'keyboard navigation',
+      });
+    }
+  } else if (!walk.trap) {
+    logger.debug(`Skipped the "not reachable by Tab" check on ${route}: the Tab walk didn't finish.`);
+  }
+
+  return { findings, tabOrder: walk.stops.map((s) => s.selector) };
 }

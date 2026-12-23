@@ -46,10 +46,18 @@ function bundledPlaywrightVersion(): string {
   return (require('playwright/package.json') as { version: string }).version;
 }
 
-/** Downloads the Chromium build this package needs; `withDeps` also installs Linux system libraries. */
+/**
+ * Downloads the headless Chromium build this package needs (we never open a
+ * visible window, so the full browser isn't needed). `withDeps` also installs
+ * Linux system libraries.
+ */
 export function installChromium(withDeps = false): boolean {
-  const args = [bundledPlaywrightCli(), 'install', ...(withDeps ? ['--with-deps'] : []), 'chromium'];
-  const result = spawnSync(process.execPath, args, { stdio: 'inherit' });
+  const cliArgs = ['install', '--only-shell', ...(withDeps ? ['--with-deps'] : []), 'chromium'];
+  // Playwright warns about running "npx playwright install" whenever its CLI
+  // path contains "_npx", which it does when a11y-sentinel itself runs via npx.
+  // Load the CLI with a neutral argv[1] so users don't see that warning.
+  const loader = `process.argv.splice(1, 0, 'a11y-sentinel'); require(${JSON.stringify(bundledPlaywrightCli())});`;
+  const result = spawnSync(process.execPath, ['-e', loader, ...cliArgs], { stdio: 'inherit' });
   return result.status === 0;
 }
 
@@ -61,7 +69,7 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
     if (!isMissingBrowserError(err)) throw launchFailure(err);
 
     options.onInstallStart?.();
-    logger.info('First run: downloading Chromium for a11y-sentinel (one time, about 150 MB)...');
+    logger.info('First run: downloading headless Chromium for a11y-sentinel (one time).');
     if (!installChromium()) {
       throw new BrowserLaunchError(
         'Could not download Chromium. Check your network or proxy, then run:\n' +

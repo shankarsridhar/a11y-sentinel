@@ -111,16 +111,16 @@ export async function testModals(page: Page, route: string): Promise<Finding[]> 
 
         if (!stillInDialog) {
           findings.push({
-            id: findingId('2.1.2-modal', dialogSelector, route),
-            wcagCriterion: '2.1.2',
-            severity: 'critical',
+            id: findingId('2.4.3-modal', dialogSelector, route),
+            wcagCriterion: '2.4.3',
+            severity: 'major',
             confidence: 'medium',
             sourceLayer: 'interaction',
             route,
             selector: dialogSelector,
             accessibleName: '',
             description: 'Focus not trapped within modal — Tab escapes the dialog',
-            impact: 'critical',
+            impact: 'serious',
             fixSuggestion: 'Implement focus trap: Tab should cycle through focusable elements within the modal.',
             screenshotRef: null,
             stateContext: 'after modal open',
@@ -141,16 +141,16 @@ export async function testModals(page: Page, route: string): Promise<Finding[]> 
 
       if (stillOpen) {
         findings.push({
-          id: findingId('2.1.2-esc', dialogSelector, route),
-          wcagCriterion: '2.1.2',
-          severity: 'major',
+          id: findingId('modal-escape', dialogSelector, route),
+          wcagCriterion: 'best-practice',
+          severity: 'minor',
           confidence: 'medium',
           sourceLayer: 'interaction',
           route,
           selector: dialogSelector,
           accessibleName: '',
           description: 'Modal not closed by Escape key',
-          impact: 'serious',
+          impact: 'minor',
           fixSuggestion: 'Add keyboard handler to close the modal when Escape is pressed.',
           screenshotRef: null,
           stateContext: 'after Escape in modal',
