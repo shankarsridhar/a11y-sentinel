@@ -47,13 +47,17 @@ jobs:
       - name: First run installs Chromium by itself and audits the page
         run: |
           set +e
-          node dist/cli/index.js http://localhost:8080/ --format terminal,json --output-dir smoke-report
-          code=$?
+          node dist/cli/index.js http://localhost:8080/ --format terminal,json --output-dir smoke-report 2>&1 | tee smoke.log
+          code=${PIPESTATUS[0]}
           set -e
           echo "exit code: $code"
           test "$code" -eq 0
+          if grep -q "npx playwright install" smoke.log; then echo "::error::Playwright's npx warning is back in the first-run output"; exit 1; fi
           ls smoke-report/report-*.json
           node -e "const fs=require('fs');const f=fs.readdirSync('smoke-report').find(n=>n.endsWith('.json'));const r=JSON.parse(fs.readFileSync('smoke-report/'+f));if(!r.findings.length){console.error('expected findings on the fixture page');process.exit(1)}console.log(r.findings.length+' findings')"
+
+      - name: Keyboard and live-region checks against local pages
+        run: npm run test:browser
 
   action:
     name: GitHub Action

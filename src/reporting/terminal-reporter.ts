@@ -76,7 +76,7 @@ export function printTerminalReport(
         : '';
 
       console.log(
-        `  ${SEVERITY_LABEL[g.severity]('✖')} ${g.wcagCriterion} ${g.description}` +
+        `  ${SEVERITY_LABEL[g.severity]('✖')} ${g.criteria} ${g.description}` +
         chalk.gray(` — ${g.count} instance${g.count !== 1 ? 's' : ''} (${g.severity})`),
       );
       console.log(chalk.gray(`    ${selectors}${overflow}`));

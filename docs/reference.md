@@ -133,20 +133,19 @@ Severity: **critical** blocks some users entirely, **major** makes the page hard
 | Check | WCAG criterion | Severity | Confidence |
 |-------|----------------|----------|------------|
 | Missing focus indicator | 2.4.7 Focus Visible | major | medium |
-| Keyboard trap (element focused 3x consecutively) | 2.1.2 No Keyboard Trap | critical | medium |
-| Unreachable interactive element | 2.1.1 Keyboard | critical | medium |
-| Touch target < 24x24 CSS px | 2.5.8 Target Size Minimum | minor | high |
+| Keyboard trap (Tab keeps focus on the same element) | 2.1.2 No Keyboard Trap | critical | high |
+| Visible interactive element never reached by Tab (checked only when the Tab walk wraps around) | 2.1.1 Keyboard | major | medium |
+| Touch target < 24x24 CSS px (links inside text are exempt) | 2.5.8 Target Size Minimum | minor | high |
 | Missing `aria-invalid` after form submit | 3.3.1 Error Identification | major | medium |
 | Missing error message association | 3.3.1 Error Identification | major | medium |
 | Missing `aria-required` on required field | 3.3.2 Labels or Instructions | minor | medium |
 | Focus not moved into modal | 2.4.3 Focus Order | major | medium |
-| Focus not trapped in modal | 2.1.2 No Keyboard Trap | critical | medium |
-| Escape doesn't close modal | 2.1.2 No Keyboard Trap | major | medium |
+| Focus not kept inside an open modal | 2.4.3 Focus Order | major | medium |
+| Escape doesn't close modal | best practice | minor | medium |
 | Focus not returned after modal close | 2.4.3 Focus Order | major | medium |
-| `aria-live` / role mismatch | 4.1.3 Status Messages | minor | medium |
-| Empty live region | 4.1.3 Status Messages | minor | medium |
+| `aria-live` overrides the role's implicit value | best practice | minor | medium |
 
-axe-core impacts map to severity as: critical → critical, serious → major, moderate and minor → minor. Interaction checks are heuristics (`confidence: medium`) and can occasionally flag something a person would judge fine.
+axe-core impacts map to severity as: critical → critical, serious → major, moderate and minor → minor. When an axe rule covers several criteria (for example 2.4.4 and 4.1.2 for links without text), reports list them all; JSON has the first in `wcagCriterion` and all of them in `wcagCriteria`. Interaction checks are heuristics (`confidence: medium`) and can occasionally flag something a person would judge fine.
 
 </details>
 

@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Keyboard walk no longer mixes up elements that share a CSS class (common with CSS-in-JS). This caused false "keyboard trap" and "not reachable by Tab" findings on large sites.
+- "Not reachable by Tab" now ignores hidden, visually hidden, off-screen, clipped (carousel), inert and `aria-hidden` elements, and is only reported when the Tab walk covered the whole page.
+- Focus inside iframes and web components (shadow DOM) is no longer reported as a keyboard trap.
+- Report selectors are unique, so each one points at a single element.
+- Empty live regions are no longer reported; starting empty is the correct pattern.
+- The misleading Playwright "npx playwright install" warning no longer appears on the first-run download.
+
+### Changed
+- "Not reachable by Tab" is major instead of critical; a keyboard trap stays critical.
+- WCAG labels: findings from axe rules that cover several criteria list all of them (for example `2.4.4, 4.1.2`); the live-region and Escape-closes-modal checks are labelled best practice; "focus not kept inside a modal" is 2.4.3.
+- Links inside text are exempt from the touch-target check, as WCAG 2.5.8 allows.
+- The first run downloads only headless Chromium, which is smaller.
+
 ## [0.1.0] - 2026-12-15
 
 First public release on npm.

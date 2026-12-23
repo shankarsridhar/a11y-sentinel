@@ -11,7 +11,10 @@ export interface RouteConfig {
 
 export interface Finding {
   id: string;
+  /** Main WCAG success criterion, or "best-practice". */
   wcagCriterion: string;
+  /** Every criterion the rule maps to, when there is more than one. */
+  wcagCriteria?: string[];
   severity: Severity;
   confidence: Confidence;
   sourceLayer: SourceLayer;
@@ -27,6 +30,8 @@ export interface Finding {
 
 export interface FindingGroup {
   wcagCriterion: string;
+  /** All criteria for display, e.g. "2.4.4, 4.1.2". */
+  criteria: string;
   description: string;
   severity: Severity;
   route: string;

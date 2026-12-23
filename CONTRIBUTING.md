@@ -23,6 +23,7 @@ npm run lint
 npm run typecheck
 npm test                  # unit tests, no browser needed
 npm run test:integration  # real audits against W3C demo pages (needs network)
+npm run test:browser      # keyboard and live-region checks on local pages (needs Chromium: npx a11y-sentinel install-browser)
 ```
 
 - Keep changes focused, and add or update tests for behavior you change.

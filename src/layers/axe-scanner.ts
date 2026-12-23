@@ -22,12 +22,14 @@ function makeFindingId(
     .slice(0, 12);
 }
 
-function extractWcagCriterion(tags: string[]): string {
+/** All WCAG success criteria in axe's tags, e.g. wcag244 + wcag412 → ['2.4.4', '4.1.2']. */
+export function extractWcagCriteria(tags: string[]): string[] {
+  const criteria: string[] = [];
   for (const tag of tags) {
     const match = tag.match(/^wcag(\d)(\d)(\d+)$/);
-    if (match) return `${match[1]}.${match[2]}.${match[3]}`;
+    if (match) criteria.push(`${match[1]}.${match[2]}.${match[3]}`);
   }
-  return 'unknown';
+  return criteria.length > 0 ? criteria : ['best-practice'];
 }
 
 export async function runAxeScan(
@@ -48,7 +50,8 @@ export async function runAxeScan(
   const findings: Finding[] = [];
 
   for (const violation of results.violations) {
-    const wcag = extractWcagCriterion(violation.tags);
+    const criteria = extractWcagCriteria(violation.tags);
+    const wcag = criteria[0];
     const severity = SEVERITY_MAP[violation.impact ?? 'minor'] ?? 'minor';
 
     for (const node of violation.nodes) {
@@ -56,6 +59,7 @@ export async function runAxeScan(
       findings.push({
         id: makeFindingId(wcag, selector, route, 'axe-core'),
         wcagCriterion: wcag,
+        ...(criteria.length > 1 ? { wcagCriteria: criteria } : {}),
         severity,
         confidence: 'high',
         sourceLayer: 'axe-core',

@@ -64,7 +64,7 @@ runs:
       run: |
         npm ci --ignore-scripts --no-audit --no-fund
         npm run build
-        node node_modules/playwright/cli.js install --with-deps chromium
+        node node_modules/playwright/cli.js install --only-shell --with-deps chromium
 
     - name: Run audit
       id: audit

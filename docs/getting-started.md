@@ -12,7 +12,7 @@ The W3C keeps a deliberately inaccessible demo site, which makes a good first ta
 npx a11y-sentinel https://www.w3.org/WAI/demos/bad/before/home.html
 ```
 
-The first run downloads Chromium (about 150 MB, one time) and then audits the page. Later runs start right away.
+The first run downloads headless Chromium (one time) and then audits the page. Later runs start right away.
 
 ## 2. Read the result
 

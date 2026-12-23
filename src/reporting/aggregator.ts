@@ -34,6 +34,7 @@ export function groupFindings(findings: Finding[]): FindingGroup[] {
     } else {
       groupMap.set(key, {
         wcagCriterion: f.wcagCriterion,
+        criteria: (f.wcagCriteria ?? [f.wcagCriterion]).join(', '),
         description: f.description,
         severity: f.severity,
         route: f.route,
