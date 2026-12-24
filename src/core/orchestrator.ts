@@ -1,8 +1,10 @@
 import { join } from 'node:path';
+import { rmSync } from 'node:fs';
 import { exec } from 'node:child_process';
 import { platform } from 'node:os';
 import type { SentinelConfig, SourceLayer, Finding, FindingGroup } from './types.js';
 import { launchBrowser, createContext, navigateToRoute, closeBrowser } from './browser.js';
+import { signInRedirect } from './session.js';
 import { runAxeScan } from '../layers/axe-scanner.js';
 import { dedup, groupFindings } from '../reporting/aggregator.js';
 import { computeScorecard } from '../reporting/scorecard.js';
@@ -39,6 +41,16 @@ export async function runAuditPipeline(
   const spinner = createSpinner('Starting audit...');
   spinner.start();
 
+  // With auth set, a page that bounces to a sign-in page means the session or
+  // token stopped working; auditing the sign-in page instead would mislead.
+  const signedOut = (path: string, page: { url(): string }): string | null => {
+    if (!config.auth) return null;
+    return signInRedirect(new URL(path, config.baseUrl).href, page.url());
+  };
+  const signedOutProblem = (name: string, landedOn: string) =>
+    `Skipped ${name}: it went to a sign-in page (${landedOn}), so the ${config.auth?.type === 'session' ? 'saved session' : 'token'} ` +
+    `may have expired.${config.auth?.type === 'session' ? ' Run "npx a11y-sentinel login <url>" again.' : ''}`;
+
   let browser;
   try {
     spinner.text = 'Launching browser...';
@@ -67,6 +79,11 @@ export async function runAuditPipeline(
         problems.push(`Skipped ${route.name}: failed to load ${route.path} (${firstLine(err)})`);
         continue;
       }
+      const redirectedTo = signedOut(route.path, page);
+      if (redirectedTo) {
+        problems.push(signedOutProblem(route.name, redirectedTo));
+        continue;
+      }
 
       spinner.text = `Auditing ${routeLabel} — capturing artifacts...`;
       try {
@@ -76,6 +93,15 @@ export async function runAuditPipeline(
         saveSummary(artifactDir, extractSummary(tree));
       } catch (err) {
         problems.push(`Skipped ${route.name}: page loaded but could not be captured (${firstLine(err)})`);
+        continue;
+      }
+      // Checked again because client-side apps often redirect just after load.
+      const lateRedirect = signedOut(route.path, page);
+      if (lateRedirect) {
+        problems.push(signedOutProblem(route.name, lateRedirect));
+        // Don't leave the sign-in page's screenshot and tree behind as if
+        // they were this route's.
+        rmSync(artifactDir, { recursive: true, force: true });
         continue;
       }
       loadedRoutes++;

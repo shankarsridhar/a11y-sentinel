@@ -23,7 +23,7 @@ npm run lint
 npm run typecheck
 npm test                  # unit tests, no browser needed
 npm run test:integration  # real audits against W3C demo pages (needs network)
-npm run test:browser      # keyboard and live-region checks on local pages (needs Chromium: npx a11y-sentinel install-browser)
+npm run test:browser      # keyboard, live-region and saved-session checks on local pages (needs Chromium: npx a11y-sentinel install-browser)
 ```
 
 - Keep changes focused, and add or update tests for behavior you change.
@@ -33,7 +33,7 @@ npm run test:browser      # keyboard and live-region checks on local pages (need
 ## Project layout
 
 ```
-src/cli/        Commander entry point and commands (audit, init, validate-config, install-browser)
+src/cli/        Commander entry point and commands (audit, login, init, validate-config, install-browser)
 src/config/     Zod schema, YAML loader, starter config
 src/core/       Types, orchestrator, Playwright browser lifecycle
 src/layers/     axe-core scanner and interaction tests

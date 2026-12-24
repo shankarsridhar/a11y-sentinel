@@ -3,6 +3,8 @@ import { Command } from 'commander';
 import { runInit } from './commands/init.js';
 import { runValidateConfig } from './commands/validate-config.js';
 import { runAudit } from './commands/audit.js';
+import { runLogin } from './commands/login.js';
+import { DEFAULT_SESSION_PATH } from '../core/session.js';
 import { DEFAULT_CONFIG_FILENAME } from '../config/defaults.js';
 import { banner } from './ui.js';
 import { VERSION } from '../version.js';
@@ -20,6 +22,7 @@ Examples:
   $ npx a11y-sentinel https://example.com
   $ npx a11y-sentinel https://example.com --format terminal,html --open
   $ npx a11y-sentinel init && npx a11y-sentinel audit --config ${DEFAULT_CONFIG_FILENAME}
+  $ npx a11y-sentinel login https://app.example.com && npx a11y-sentinel https://app.example.com/account --session ${DEFAULT_SESSION_PATH}
 
 Exit codes: 0 pass, 1 thresholds exceeded, 2 could not run, 3 results incomplete`);
 
@@ -33,10 +36,21 @@ program
   .option('-l, --layer <layer>', 'Run one layer only: axe-core or interaction')
   .option('-o, --output-dir <path>', 'Output directory (default: ./a11y-reports)')
   .option('--open', 'Open the HTML report when done (adds html to --format)')
+  .option('-s, --session <path>', 'Use a session saved by the login command (replaces auth in the config)')
   .option('-v, --verbose', 'Enable verbose logging')
   .action(async (url: string | undefined, opts) => {
     banner();
     await runAudit({ ...opts, url: opts.url ?? url });
+  });
+
+program
+  .command('login')
+  .description('Sign in by hand in a browser window and save the session for audits of signed-in pages')
+  .argument('<url>', 'Page to open for signing in')
+  .option('-s, --session <path>', 'Where to save the session', DEFAULT_SESSION_PATH)
+  .action(async (url: string, opts: { session: string }) => {
+    banner();
+    await runLogin(url, opts);
   });
 
 program

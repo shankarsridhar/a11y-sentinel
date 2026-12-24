@@ -4,6 +4,7 @@ import { DEFAULT_CONFIG_FILENAME } from '../../config/defaults.js';
 import { setVerbose } from '../../utils/logger.js';
 import * as logger from '../../utils/logger.js';
 import type { SentinelConfig } from '../../core/types.js';
+import { readSession, sessionWarning, SessionError } from '../../core/session.js';
 
 interface AuditOptions {
   url?: string;
@@ -12,6 +13,7 @@ interface AuditOptions {
   layer?: string;
   outputDir?: string;
   open?: boolean;
+  session?: string;
   verbose?: boolean;
 }
 
@@ -53,7 +55,7 @@ export function normalizeUrl(input: string): string {
       url = new URL(`http://${trimmed}`);
     } else if (!url.hostname.includes('.') && !url.hostname.startsWith('[')) {
       throw new UsageError(
-        `"${trimmed}" is not a command or a URL. Commands: audit, init, validate-config, install-browser. ` +
+        `"${trimmed}" is not a command or a URL. Commands: audit, login, init, validate-config, install-browser. ` +
         'To audit a site, include its domain, for example example.com.',
       );
     }
@@ -130,6 +132,18 @@ export async function runAudit(opts: AuditOptions) {
   config.output = { ...config.output!, formats };
   if (opts.outputDir) {
     config.output = { ...config.output!, dir: opts.outputDir };
+  }
+
+  // --session overrides any auth in the config, like other command-line options.
+  if (opts.session) config.auth = { type: 'session', path: opts.session };
+  if (config.auth?.type === 'session') {
+    try {
+      const warning = sessionWarning(readSession(config.auth.path), config.baseUrl);
+      if (warning) logger.warn(warning);
+    } catch (err) {
+      if (err instanceof SessionError) fail(err.message);
+      throw err;
+    }
   }
 
   if (opts.layer && !(LAYERS as readonly string[]).includes(opts.layer)) {

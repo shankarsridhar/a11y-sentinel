@@ -13,4 +13,8 @@ output:
 #   maxCritical: 0
 #   maxMajor: 5
 # excludeRules: []
+# Signed-in pages: run "npx a11y-sentinel login <url>" first. See docs/sign-in.md.
+# auth:
+#   type: session
+#   path: .a11y-sentinel/session.json
 `;

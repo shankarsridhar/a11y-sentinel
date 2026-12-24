@@ -8,11 +8,12 @@ const navigateToRoute = vi.fn();
 const runInteractionTests = vi.fn();
 const runAxeScan = vi.fn();
 const captureClean = vi.fn();
+const pageUrl = vi.fn(() => 'about:blank');
 
 vi.mock('../../src/core/browser.js', () => ({
   launchBrowser: vi.fn(async () => ({})),
   createContext: vi.fn(async () => ({
-    newPage: async () => ({ close: async () => {} }),
+    newPage: async () => ({ close: async () => {}, url: () => pageUrl() }),
     close: async () => {},
   })),
   navigateToRoute: (...args: unknown[]) => navigateToRoute(...args),
@@ -67,6 +68,7 @@ describe('runAuditPipeline', () => {
     vi.restoreAllMocks();
     navigateToRoute.mockReset().mockResolvedValue(undefined);
     captureClean.mockReset().mockResolvedValue(Buffer.from(''));
+    pageUrl.mockReset().mockReturnValue('about:blank');
     runAxeScan.mockReset().mockResolvedValue({ findings: [], passedCount: 1, totalCount: 1 });
     runInteractionTests.mockReset().mockResolvedValue({ findings: [], errors: [] });
     warn = vi.spyOn(logger, 'warn').mockImplementation(() => {});
@@ -148,5 +150,38 @@ describe('runAuditPipeline', () => {
     const config = { ...makeConfig(1), thresholds: { maxCritical: 0, maxMajor: 0 } };
 
     expect(await runAuditPipeline(config, {})).toBe(1);
+  });
+
+  describe('signed-in audits', () => {
+    function signedIn(routeCount: number): SentinelConfig {
+      return { ...makeConfig(routeCount), auth: { type: 'session', path: 'session.json' } };
+    }
+
+    it('skips a page that lands on a sign-in page, and exits 3', async () => {
+      // Page 0 bounces to the identity provider; page 1 loads normally.
+      navigateToRoute.mockImplementation(async (_page: unknown, _base: string, route: { path: string }) => {
+        pageUrl.mockReturnValue(route.path === '/p0'
+          ? 'https://example.okta.com/oauth2/v1/authorize?redirect=x'
+          : `https://example.com${route.path}`);
+      });
+
+      expect(await runAuditPipeline(signedIn(2), {})).toBe(3);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('Skipped Page 0: it went to a sign-in page'));
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('login'));
+      expect(runAxeScan).toHaveBeenCalledTimes(1);
+    });
+
+    it('catches a client-side redirect that happens after the page loads', async () => {
+      navigateToRoute.mockImplementation(async () => { pageUrl.mockReturnValue('https://example.com/p0'); });
+      captureClean.mockImplementation(async () => { pageUrl.mockReturnValue('https://example.com/login?next=/p0'); });
+
+      expect(await runAuditPipeline(signedIn(1), {})).toBe(2);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('went to a sign-in page (https://example.com/login)'));
+    });
+
+    it('does not check for sign-in redirects when no auth is set', async () => {
+      pageUrl.mockReturnValue('https://example.com/login');
+      expect(await runAuditPipeline(makeConfig(1), {})).toBe(0);
+    });
   });
 });

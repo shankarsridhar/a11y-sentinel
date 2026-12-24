@@ -6,11 +6,20 @@ const routeSchema = z.object({
   waitFor: z.enum(['domcontentloaded', 'load', 'networkidle']).optional(),
 });
 
-const authSchema = z.object({
-  type: z.enum(['cookie', 'header']),
+const staticAuthSchema = (type: 'cookie' | 'header') => z.object({
+  type: z.literal(type),
   name: z.string().min(1),
   value: z.string().min(1),
 });
+
+const authSchema = z.discriminatedUnion('type', [
+  staticAuthSchema('cookie'),
+  staticAuthSchema('header'),
+  z.object({
+    type: z.literal('session'),
+    path: z.string().min(1, 'path to a session file saved by "a11y-sentinel login" is required'),
+  }),
+]);
 
 const outputSchema = z.object({
   dir: z.string().default('./a11y-reports'),

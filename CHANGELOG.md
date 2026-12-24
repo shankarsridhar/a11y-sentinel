@@ -6,6 +6,12 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- `login` command: sign in by hand in a browser window (single sign-on and two-factor work) and save the session; audit signed-in pages with `--session` or `auth: { type: session }`. Sessions in the default `.a11y-sentinel/` folder are ignored by git automatically, and `login` warns when one saved elsewhere isn't.
+- `${NAME}` in `auth` fields reads an environment variable, so CI can pass a token from a secret instead of writing it in the config.
+- Signed-in audits skip, with a warning, any page that lands on a sign-in page, instead of auditing the sign-in page. The audit also warns up front when a saved session has expired or doesn't cover the site.
+- Docs: [Audit pages behind a sign-in](docs/sign-in.md), including a safety note on test accounts.
+
 ### Fixed
 - Keyboard walk no longer mixes up elements that share a CSS class (common with CSS-in-JS). This caused false "keyboard trap" and "not reachable by Tab" findings on large sites.
 - "Not reachable by Tab" now ignores hidden, visually hidden, off-screen, clipped (carousel), inert and `aria-hidden` elements, and is only reported when the Tab walk covered the whole page.
