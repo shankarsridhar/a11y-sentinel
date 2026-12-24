@@ -25,12 +25,12 @@ routes:
   - { path: "/orders", name: "Orders" }
 ```
 
-When the session has expired, the audit skips pages that land on a sign-in page and says so (exit code `3`). Run `login` again.
+When the session has expired, the audit skips pages that land on a sign-in page and says so (exit code `3`, or `2` if no page loaded). Run `login` again.
 
 <details>
 <summary>More about login</summary>
 
-- `login` uses Google Chrome if it's installed. Otherwise it downloads a Chromium build with a window, once.
+- `login` uses Google Chrome if it's installed. Otherwise it downloads a Chromium build with a window, once. It needs a desktop session, not SSH.
 - `--session <path>` saves the session somewhere else, for example one file per test account.
 - The session holds cookies, local storage and IndexedDB. Apps that keep sign-in state only in session storage can't be restored; use a token instead.
 - Some sign-in pages refuse automated browsers. If yours does, use a token.
@@ -60,10 +60,10 @@ routes:
           A11Y_TOKEN: ${{ secrets.A11Y_TOKEN }}
 ```
 
-The audit stops with an error if the variable is missing or empty. A header is sent only to `baseUrl`'s domain and its subdomains, never to other sites the page loads. `${NAME}` works in the `auth` fields only.
+The audit stops with an error if the variable is missing or empty. `validate-config` only warns, since it may run where the secret isn't set. A header is sent only to `baseUrl`'s domain and its subdomains, never to other sites the page loads. `${NAME}` works in the `auth` fields only.
 
 ## Stay safe
 
 - **Use a test account.** The interaction checks submit forms and click buttons that open dialogs, so they can change data.
 - **Leave out pages that act on a click**, such as sign out, delete account or checkout.
-- **Treat the session file like a password.** `login` keeps it out of git (the `.a11y-sentinel/` folder ignores itself), so don't copy it into a repository, a CI cache or logs.
+- **Treat the session file like a password.** The default `.a11y-sentinel/` folder ignores itself in git, and `login` warns when a session saved elsewhere isn't ignored. Don't copy it into a repository, a CI cache or logs.

@@ -1,7 +1,7 @@
 import { createInterface } from 'node:readline';
 import type { Browser } from 'playwright';
 import { launchHeadedBrowser, closeBrowser } from '../../core/browser.js';
-import { DEFAULT_SESSION_PATH, saveSession } from '../../core/session.js';
+import { DEFAULT_SESSION_PATH, saveSession, sessionWarning } from '../../core/session.js';
 import { normalizeUrl, UsageError } from './audit.js';
 import * as logger from '../../utils/logger.js';
 
@@ -14,15 +14,31 @@ function fail(message: string): never {
   process.exit(2);
 }
 
-/** Resolves on Enter; resolves 'closed' if stdin ends (for example Ctrl+D). */
-function waitForEnter(): Promise<'enter' | 'closed'> {
+/**
+ * Listens to the terminal from the start, but only counts an Enter pressed
+ * after `arm()`, so a key pressed while the page was still loading can't
+ * save a session before the user has signed in. Resolves 'closed' if stdin
+ * ends (for example Ctrl+D).
+ */
+function enterKey(): { arm: () => void; pressed: Promise<'enter' | 'closed'> } {
   // terminal: false keeps Ctrl+C a normal signal, so the browser cleanup runs.
   const rl = createInterface({ input: process.stdin, terminal: false });
-  return new Promise((resolve) => {
+  let armed = false;
+  const pressed = new Promise<'enter' | 'closed'>((resolve) => {
     let done = false;
-    rl.once('line', () => { done = true; rl.close(); resolve('enter'); });
+    rl.on('line', () => {
+      if (!armed) return;
+      done = true;
+      rl.close();
+      resolve('enter');
+    });
     rl.once('close', () => { if (!done) resolve('closed'); });
   });
+  return { arm: () => { armed = true; }, pressed };
+}
+
+function shellQuote(arg: string): string {
+  return /^[\w./:@%+=-]+$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
 }
 
 function waitForDisconnect(browser: Browser): Promise<'disconnected'> {
@@ -46,6 +62,10 @@ export async function runLogin(url: string, opts: LoginOptions) {
   }
   const sessionPath = opts.session ?? DEFAULT_SESSION_PATH;
 
+  if (process.platform === 'linux' && !process.env.DISPLAY && !process.env.WAYLAND_DISPLAY) {
+    fail('login opens a browser window, and this Linux session has no display (for example over SSH). Run it on a desktop, then copy the session file, or use a token: https://github.com/shankarsridhar/a11y-sentinel/blob/main/docs/sign-in.md');
+  }
+
   let browser: Browser;
   try {
     browser = await launchHeadedBrowser();
@@ -53,6 +73,10 @@ export async function runLogin(url: string, opts: LoginOptions) {
     fail((err as Error).message);
   }
 
+  const enter = enterKey();
+  let saved = false;
+  let siteWarning: string | null = null;
+  let gitWarning: string | null = null;
   try {
     const context = await browser.newContext({ viewport: null });
     const page = await context.newPage();
@@ -63,20 +87,25 @@ export async function runLogin(url: string, opts: LoginOptions) {
 
     logger.info('A browser window is open. Sign in there, then come back here and press Enter to save the session.');
     logger.info('Press Ctrl+C to cancel.');
+    enter.arm();
 
-    const outcome = await Promise.race([waitForEnter(), disconnected]);
-    if (outcome !== 'enter') {
-      fail('The browser closed before you pressed Enter, so nothing was saved. Run login again, and press Enter here once you are signed in.');
+    if (await Promise.race([enter.pressed, disconnected]) === 'enter') {
+      const state = await context.storageState({ indexedDB: true });
+      siteWarning = sessionWarning(state, target);
+      gitWarning = saveSession(sessionPath, state);
+      saved = true;
     }
-
-    const state = await context.storageState({ indexedDB: true });
-    saveSession(sessionPath, state);
   } finally {
     await closeBrowser(browser);
   }
 
+  if (!saved) {
+    fail('Nothing was saved: the browser closed (or input ended) before you pressed Enter. Run login again, and press Enter here once you are signed in.');
+  }
   logger.success(`Saved the session to ${sessionPath}.`);
-  console.log(`\n  Audit signed-in pages with:\n    npx a11y-sentinel ${target} --session ${sessionPath}\n`);
+  if (siteWarning) logger.warn(siteWarning);
+  console.log(`\n  Audit signed-in pages with:\n    npx a11y-sentinel ${target} --session ${shellQuote(sessionPath)}\n`);
+  if (gitWarning) logger.warn(gitWarning);
   logger.warn(`${sessionPath} works like a password: keep it out of git and CI logs. Sign in with a test account, not your own.`);
   process.exit(0);
 }

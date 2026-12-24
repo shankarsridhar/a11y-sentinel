@@ -43,26 +43,45 @@ export function interpolateEnv(
   });
 }
 
-/** Env-var references are read only in `auth`, the place secrets belong. */
-function interpolateAuth(parsed: unknown, filePath: string): void {
-  if (!parsed || typeof parsed !== 'object') return;
-  const auth = (parsed as Record<string, unknown>).auth;
-  if (!auth || typeof auth !== 'object') return;
-  const fields = auth as Record<string, unknown>;
-  for (const key of ['name', 'value', 'path']) {
-    const v = fields[key];
-    if (typeof v === 'string') {
-      try {
-        fields[key] = interpolateEnv(v, `auth.${key}`);
-      } catch (err) {
-        if (err instanceof ConfigError) throw new ConfigError(`Config error in ${filePath}:\n  → ${err.message}`);
-        throw err;
-      }
-    }
-  }
+export interface LoadOptions {
+  /**
+   * Leave `${NAME}` as written when NAME isn't set, instead of failing, and
+   * report it. For validate-config, which may run where CI secrets aren't.
+   */
+  allowMissingEnv?: boolean;
 }
 
-export function loadConfig(filePath: string): ValidatedConfig {
+export interface LoadedConfig extends ValidatedConfig {
+  /** `${NAME}` references that were left unresolved (only with allowMissingEnv). */
+  unresolvedEnv?: string[];
+}
+
+/**
+ * Env-var references are read only in `auth`, the place secrets belong, and
+ * only in the fields its type uses.
+ */
+function interpolateAuth(parsed: unknown, filePath: string, options: LoadOptions): string[] {
+  const unresolved: string[] = [];
+  if (!parsed || typeof parsed !== 'object') return unresolved;
+  const auth = (parsed as Record<string, unknown>).auth;
+  if (!auth || typeof auth !== 'object') return unresolved;
+  const fields = auth as Record<string, unknown>;
+  const keys = fields.type === 'session' ? ['path'] : ['name', 'value'];
+  for (const key of keys) {
+    const v = fields[key];
+    if (typeof v !== 'string') continue;
+    try {
+      fields[key] = interpolateEnv(v, `auth.${key}`);
+    } catch (err) {
+      if (!(err instanceof ConfigError)) throw err;
+      if (!options.allowMissingEnv) throw new ConfigError(`Config error in ${filePath}:\n  → ${err.message}`);
+      unresolved.push(err.message);
+    }
+  }
+  return unresolved;
+}
+
+export function loadConfig(filePath: string, options: LoadOptions = {}): LoadedConfig {
   if (!existsSync(filePath)) {
     throw new ConfigError(`Config file not found: ${filePath}`);
   }
@@ -76,12 +95,12 @@ export function loadConfig(filePath: string): ValidatedConfig {
     throw new ConfigError(`Failed to parse YAML in ${filePath}`);
   }
 
-  interpolateAuth(parsed, filePath);
+  const unresolvedEnv = interpolateAuth(parsed, filePath, options);
 
   const result = sentinelConfigSchema.safeParse(parsed);
   if (!result.success) {
     throw new ConfigError(formatZodErrors(result.error, filePath));
   }
 
-  return result.data;
+  return unresolvedEnv.length > 0 ? { ...result.data, unresolvedEnv } : result.data;
 }

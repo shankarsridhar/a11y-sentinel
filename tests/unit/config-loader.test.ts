@@ -170,6 +170,27 @@ routes: [{ path: "/search?q=\${x}", name: "Home" }]
   });
 });
 
+describe('auth config env vars', () => {
+  it('validate-config mode reports a missing variable instead of failing', () => {
+    writeConfig(`
+baseUrl: "https://example.com"
+auth: { type: header, name: Authorization, value: "Bearer \${A11Y_SENTINEL_UNSET_VAR}" }
+routes: [{ path: "/", name: "Home" }]
+`);
+    const config = loadConfig(TMP_CONFIG, { allowMissingEnv: true });
+    expect(config.unresolvedEnv).toEqual([expect.stringContaining('A11Y_SENTINEL_UNSET_VAR')]);
+  });
+
+  it('reads only the fields the auth type uses', () => {
+    writeConfig(`
+baseUrl: "https://example.com"
+auth: { type: session, path: "s.json", value: "\${A11Y_SENTINEL_UNSET_VAR}" }
+routes: [{ path: "/", name: "Home" }]
+`);
+    expect(loadConfig(TMP_CONFIG).auth).toEqual({ type: 'session', path: 's.json' });
+  });
+});
+
 describe('interpolateEnv', () => {
   it('replaces several variables and keeps $${ as a literal', () => {
     expect(interpolateEnv('${A}:${B} $${C}', 'f', { A: '1', B: '2' })).toBe('1:2 ${C}');

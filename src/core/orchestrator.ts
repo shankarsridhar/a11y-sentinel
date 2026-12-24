@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { rmSync } from 'node:fs';
 import { exec } from 'node:child_process';
 import { platform } from 'node:os';
 import type { SentinelConfig, SourceLayer, Finding, FindingGroup } from './types.js';
@@ -98,6 +99,9 @@ export async function runAuditPipeline(
       const lateRedirect = signedOut(route.path, page);
       if (lateRedirect) {
         problems.push(signedOutProblem(route.name, lateRedirect));
+        // Don't leave the sign-in page's screenshot and tree behind as if
+        // they were this route's.
+        rmSync(artifactDir, { recursive: true, force: true });
         continue;
       }
       loadedRoutes++;

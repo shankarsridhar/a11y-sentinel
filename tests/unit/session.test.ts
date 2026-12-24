@@ -1,5 +1,6 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mkdtempSync, rmSync, readFileSync, statSync, existsSync, writeFileSync, mkdirSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import {
@@ -38,6 +39,21 @@ describe('saveSession', () => {
     saveSession(join(dir, 'session.json'), { cookies: [], origins: [] });
     expect(existsSync(join(dir, '.gitignore'))).toBe(false);
   });
+
+  it('adds the .gitignore to an existing default folder that lacks one', () => {
+    const dir = join(tempDir(), '.a11y-sentinel');
+    mkdirSync(dir);
+    saveSession(join(dir, 'session.json'), { cookies: [], origins: [] });
+    expect(existsSync(join(dir, '.gitignore'))).toBe(true);
+  });
+
+  const hasGit = spawnSync('git', ['--version']).status === 0;
+  it.skipIf(!hasGit)('warns when git would not ignore the saved file', () => {
+    const repo = tempDir();
+    spawnSync('git', ['init', '-q'], { cwd: repo });
+    expect(saveSession(join(repo, 'admin.json'), { cookies: [], origins: [] })).toMatch(/git does not ignore/);
+    expect(saveSession(join(repo, '.a11y-sentinel', 'session.json'), { cookies: [], origins: [] })).toBeNull();
+  });
 });
 
 describe('readSession', () => {
@@ -64,6 +80,10 @@ describe('sessionWarning', () => {
   it('is quiet when a cookie for the site is still valid', () => {
     const state = { cookies: [cookie('.example.com', FUTURE), cookie('example.com', PAST)], origins: [] };
     expect(sessionWarning(state, 'https://app.example.com', NOW)).toBeNull();
+  });
+  it('does not apply a host-only cookie to subdomains', () => {
+    const state = { cookies: [cookie('example.com', FUTURE)], origins: [] };
+    expect(sessionWarning(state, 'https://www.example.com', NOW)).toMatch(/nothing for www\.example\.com/);
   });
   it('treats session cookies (no expiry) as valid', () => {
     expect(sessionWarning({ cookies: [cookie('example.com', -1)], origins: [] }, 'https://example.com', NOW)).toBeNull();
@@ -97,6 +117,13 @@ describe('signInRedirect', () => {
     expect(signInRedirect('https://example.com/', 'https://www.example.com/en-us/')).toBeNull();
     expect(signInRedirect('https://example.com/blog', 'https://example.com/blog/')).toBeNull();
     expect(signInRedirect('https://example.com/authors', 'https://example.com/authors/jo')).toBeNull();
+  });
+  it('still catches a /login redirect on a site whose host looks like sign-in', () => {
+    expect(signInRedirect('https://auth.example.com/billing', 'https://auth.example.com/login')).not.toBeNull();
+    expect(signInRedirect('https://account.example.com/billing', 'https://account.example.com/login')).not.toBeNull();
+  });
+  it('does not treat account or profile pages as sign-in pages', () => {
+    expect(signInRedirect('https://app.example.com/', 'https://accounts.example.com/profile')).toBeNull();
   });
   it('ignores pages that were sign-in pages to begin with', () => {
     expect(signInRedirect('https://example.com/login', 'https://example.com/login?error=1')).toBeNull();

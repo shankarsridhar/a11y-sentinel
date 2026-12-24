@@ -85,7 +85,7 @@ excludeRules: ["color-contrast"]     # axe-core rule IDs to skip
 
 - **`waitFor`**: use `networkidle` for pages rendered in the browser (React, Vue and similar); the default can audit them before their content appears. Pages have 30 seconds to load.
 - **`excludeRules`**: IDs are listed in the [axe-core rule descriptions](https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md).
-- **`auth`**: see [Audit pages behind a sign-in](sign-in.md). `${NAME}` is read from the environment in `auth` fields only; a missing or empty variable is an error. A page that lands on a sign-in page is skipped (exit `3`).
+- **`auth`**: see [Audit pages behind a sign-in](sign-in.md). `${NAME}` is read from the environment in `auth` fields only; a missing or empty variable is an error. A page that lands on a sign-in page is skipped (exit `3`, or `2` if no page loaded).
 - Command-line `--format`, `--output-dir` and `--session` override the config.
 
 </details>

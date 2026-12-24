@@ -1,5 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import { chmodSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import type { BrowserContext } from 'playwright';
 
 /** Where `a11y-sentinel login` saves the session unless told otherwise. */
@@ -11,19 +12,33 @@ export type SessionState = Awaited<ReturnType<BrowserContext['storageState']>>;
 /** A session file that is missing or unreadable; the message says what to do. */
 export class SessionError extends Error {}
 
+const SESSION_DIR = dirname(DEFAULT_SESSION_PATH);
+
 /**
- * Writes the session readable only by the current user. When this creates
- * the folder, it also puts a `.gitignore` in it, so the session is never
- * committed and the user's own .gitignore needs no change.
+ * Writes the session readable only by the current user. A folder this
+ * creates, and the default `.a11y-sentinel/` folder, get a `.gitignore` that
+ * ignores everything in them, so the user's own .gitignore needs no change.
+ * Returns a warning when the file still isn't ignored by git, else null.
  */
-export function saveSession(path: string, state: SessionState): void {
+export function saveSession(path: string, state: SessionState): string | null {
   const dir = dirname(path);
-  if (!existsSync(dir)) {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(join(dir, '.gitignore'), '# Saved sign-in sessions are credentials; never commit them.\n*\n');
+  const created = !existsSync(dir);
+  if (created) mkdirSync(dir, { recursive: true });
+  const gitignore = join(dir, '.gitignore');
+  if ((created || basename(dir) === SESSION_DIR) && !existsSync(gitignore)) {
+    writeFileSync(gitignore, '# Saved sign-in sessions are credentials; never commit them.\n*\n');
   }
   writeFileSync(path, JSON.stringify(state, null, 2), { mode: 0o600 });
   chmodSync(path, 0o600);
+  return gitIgnoreWarning(path);
+}
+
+/** Warns when `path` sits in a git repository and git would not ignore it. */
+function gitIgnoreWarning(path: string): string | null {
+  const result = spawnSync('git', ['check-ignore', '-q', '--', basename(path)], { cwd: dirname(path), stdio: 'ignore' });
+  // 0: ignored. 1: not ignored. Anything else: not a repository, or no git.
+  if (result.status !== 1) return null;
+  return `git does not ignore ${path}, so it could be committed. Add it to .gitignore, or save sessions in ${SESSION_DIR}/ (the default), which ignores itself.`;
 }
 
 export function readSession(path: string): SessionState {
@@ -50,9 +65,13 @@ function siteDomain(hostname: string): string {
   return hostname.replace(/^www\./, '');
 }
 
-/** True when a cookie set for `cookieDomain` is sent to `hostname`. */
+/**
+ * True when a cookie saved for `cookieDomain` is sent to `hostname`. A domain
+ * with a leading dot also covers subdomains; without one it is host-only.
+ */
 function cookieApplies(cookieDomain: string, hostname: string): boolean {
-  const d = cookieDomain.replace(/^\./, '');
+  if (!cookieDomain.startsWith('.')) return hostname === cookieDomain;
+  const d = cookieDomain.slice(1);
   return hostname === d || hostname.endsWith(`.${d}`);
 }
 
@@ -85,16 +104,19 @@ export function sessionWarning(state: SessionState, baseUrl: string, now = Date.
 const SIGN_IN_PATH_SEGMENTS = new Set([
   'login', 'log-in', 'logon', 'signin', 'sign-in', 'sign_in', 'sso', 'oauth', 'oauth2', 'authorize', 'auth', 'saml',
 ]);
-const SIGN_IN_HOST_LABELS = new Set(['login', 'signin', 'sso', 'auth', 'accounts', 'account', 'id', 'idp']);
+const SIGN_IN_HOST_LABELS = new Set(['login', 'signin', 'sso', 'auth', 'idp']);
 const IDENTITY_PROVIDERS = [
   'okta.com', 'oktapreview.com', 'auth0.com', 'microsoftonline.com', 'onelogin.com', 'pingidentity.com',
   'duosecurity.com', 'accounts.google.com', 'login.live.com',
 ];
 
-function looksLikeSignIn(url: URL): boolean {
+function signInHost(url: URL): boolean {
   const host = url.hostname;
-  if (IDENTITY_PROVIDERS.some((d) => host === d || host.endsWith(`.${d}`))) return true;
-  if (SIGN_IN_HOST_LABELS.has(host.split('.')[0])) return true;
+  return IDENTITY_PROVIDERS.some((d) => host === d || host.endsWith(`.${d}`)) ||
+    SIGN_IN_HOST_LABELS.has(host.split('.')[0]);
+}
+
+function signInPath(url: URL): boolean {
   return url.pathname.split('/').some((seg) => SIGN_IN_PATH_SEGMENTS.has(seg.toLowerCase()));
 }
 
@@ -102,6 +124,8 @@ function looksLikeSignIn(url: URL): boolean {
  * When a signed-in audit lands on a sign-in page it didn't ask for, the
  * session or token has stopped working and the results would describe the
  * sign-in page. Returns the page it landed on, or null when all is well.
+ * Host and path are judged separately, so a site that lives on a sign-in
+ * looking host (auth.example.com) still catches a redirect to its /login.
  */
 export function signInRedirect(requestedUrl: string, finalUrl: string): string | null {
   let requested: URL;
@@ -112,6 +136,7 @@ export function signInRedirect(requestedUrl: string, finalUrl: string): string |
   } catch {
     return null;
   }
-  if (looksLikeSignIn(requested)) return null;
-  return looksLikeSignIn(final) ? `${final.origin}${final.pathname}` : null;
+  const movedToSignInHost = final.hostname !== requested.hostname && signInHost(final) && !signInHost(requested);
+  const movedToSignInPath = signInPath(final) && !signInPath(requested);
+  return movedToSignInHost || movedToSignInPath ? `${final.origin}${final.pathname}` : null;
 }
