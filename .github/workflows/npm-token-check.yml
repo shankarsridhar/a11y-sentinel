@@ -1,5 +1,5 @@
 name: npm token check
-# Temporary: checks that the NPM_TOKEN secret exists and is valid. Publishes nothing.
+# Temporary: checks that the NPM_TOKEN secret exists and is valid. Publishes nothing. (rerun 2026-12-24)
 on:
   push:
     branches: ['check/npm-token']
