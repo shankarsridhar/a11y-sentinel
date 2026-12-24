@@ -47,12 +47,12 @@ function bundledPlaywrightVersion(): string {
 }
 
 /**
- * Downloads the headless Chromium build this package needs (we never open a
- * visible window, so the full browser isn't needed). `withDeps` also installs
- * Linux system libraries.
+ * Downloads the Chromium build this package needs. Audits only need the small
+ * headless shell; `headed` downloads the full browser, which `login` uses to
+ * open a window. `withDeps` also installs Linux system libraries.
  */
-export function installChromium(withDeps = false): boolean {
-  const cliArgs = ['install', '--only-shell', ...(withDeps ? ['--with-deps'] : []), 'chromium'];
+export function installChromium(withDeps = false, headed = false): boolean {
+  const cliArgs = ['install', headed ? '--no-shell' : '--only-shell', ...(withDeps ? ['--with-deps'] : []), 'chromium'];
   // Playwright warns about running "npx playwright install" whenever its CLI
   // path contains "_npx", which it does when a11y-sentinel itself runs via npx.
   // Load the CLI with a neutral argv[1] so users don't see that warning.
@@ -87,6 +87,38 @@ export async function launchBrowser(options: LaunchOptions = {}): Promise<Browse
   return browser;
 }
 
+/**
+ * Opens a visible browser for signing in by hand. Uses the installed Google
+ * Chrome when there is one (no download, and sign-in pages tend to accept it),
+ * otherwise Playwright's full Chromium, downloaded on first use.
+ */
+export async function launchHeadedBrowser(options: LaunchOptions = {}): Promise<Browser> {
+  let browser: Browser;
+  try {
+    browser = await chromium.launch({ headless: false, channel: 'chrome' });
+  } catch (chromeErr) {
+    logger.debug(`Google Chrome not used: ${(chromeErr as Error).message.split('\n')[0]}`);
+    try {
+      browser = await chromium.launch({ headless: false });
+    } catch (err) {
+      if (!isMissingBrowserError(err)) throw launchFailure(err);
+      options.onInstallStart?.();
+      logger.info('Downloading Chromium with a window for signing in (one time). Having Google Chrome installed skips this.');
+      if (!installChromium(false, true)) {
+        throw new BrowserLaunchError('Could not download Chromium. Check your network or proxy, or install Google Chrome, then run login again.');
+      }
+      try {
+        browser = await chromium.launch({ headless: false });
+      } catch (retryErr) {
+        throw launchFailure(retryErr);
+      }
+    }
+  }
+  activeBrowser = browser;
+  registerCleanup();
+  return browser;
+}
+
 function launchFailure(err: unknown): BrowserLaunchError {
   const firstLine = (err instanceof Error ? err.message : String(err)).split('\n')[0];
   const linuxHint = process.platform === 'linux'
@@ -101,6 +133,8 @@ export async function createContext(
 ): Promise<BrowserContext> {
   const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },
+    // A session saved by `a11y-sentinel login`: cookies, localStorage, IndexedDB.
+    ...(config.auth?.type === 'session' ? { storageState: config.auth.path } : {}),
   });
 
   if (config.auth?.type === 'header') {
@@ -117,16 +151,14 @@ export async function createContext(
     });
   }
 
-  if (config.auth) {
-    if (config.auth.type === 'cookie') {
-      const url = new URL(config.baseUrl);
-      await context.addCookies([{
-        name: config.auth.name,
-        value: config.auth.value,
-        domain: url.hostname,
-        path: '/',
-      }]);
-    }
+  if (config.auth?.type === 'cookie') {
+    const url = new URL(config.baseUrl);
+    await context.addCookies([{
+      name: config.auth.name,
+      value: config.auth.value,
+      domain: url.hostname,
+      path: '/',
+    }]);
   }
 
   return context;

@@ -75,9 +75,22 @@ export interface AuditReport {
   }[];
 }
 
+/** One cookie or header sent with every request to the audited site. */
+export interface StaticAuth {
+  type: 'cookie' | 'header';
+  name: string;
+  value: string;
+}
+
+/** A browser session saved by `a11y-sentinel login` (Playwright storage state). */
+export interface SessionAuth {
+  type: 'session';
+  path: string;
+}
+
 export interface SentinelConfig {
   baseUrl: string;
-  auth?: { type: 'cookie' | 'header'; name: string; value: string };
+  auth?: StaticAuth | SessionAuth;
   routes: RouteConfig[];
   thresholds?: { maxCritical: number; maxMajor: number };
   output?: {

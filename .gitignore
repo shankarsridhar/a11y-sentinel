@@ -6,3 +6,4 @@ a11y-reports/
 .DS_Store
 .playwright-cli/
 *.tgz
+.a11y-sentinel/

@@ -8,6 +8,7 @@
 npx a11y-sentinel <url> [options]     # audit one page
 npx a11y-sentinel [options]           # audit the pages in ./.a11y-sentinel.yml
 npx a11y-sentinel init                # create a starter .a11y-sentinel.yml
+npx a11y-sentinel login <url>         # sign in by hand and save the session
 ```
 
 | Option | What it does |
@@ -16,6 +17,7 @@ npx a11y-sentinel init                # create a starter .a11y-sentinel.yml
 | `--open` | Write the HTML report and open it |
 | `-c, --config <path>` | Use a config file at another path |
 | `-o, --output-dir <path>` | Where reports go (default `./a11y-reports`) |
+| `-s, --session <path>` | Audit as a signed-in user, with a session saved by `login` ([how](sign-in.md)) |
 
 <details>
 <summary>More options and commands</summary>
@@ -30,6 +32,7 @@ npx a11y-sentinel init                # create a starter .a11y-sentinel.yml
 - `audit` is the default command, so `a11y-sentinel audit <url>` works too.
 - `a11y-sentinel validate-config [-c <path>]` checks a config file without auditing. It exits `2` when the config is invalid.
 - `init` never overwrites an existing file.
+- `a11y-sentinel login <url> [-s <path>]` opens a browser window at `<url>`. Sign in, then press Enter in the terminal to save the session (default `.a11y-sentinel/session.json`). It needs an interactive terminal. `--session` on an audit replaces any `auth` in the config.
 - `a11y-sentinel install-browser [--with-deps]` downloads Chromium ahead of time, for example in a container build. `--with-deps` also installs Chromium's Linux system libraries (usually needs `sudo`). The audit does the download itself on first run, so most people never need this.
 - When both are given, a URL wins over a config file.
 
@@ -63,9 +66,10 @@ routes:                              # Required. At least one.
     waitFor: networkidle             # domcontentloaded (default) | load | networkidle
 
 auth:                                # Optional. Sent only to baseUrl's domain and its subdomains.
-  type: cookie                       # cookie | header
+  type: cookie                       # cookie | header | session
   name: session
-  value: "<token>"                   # Keep real tokens out of source control.
+  value: "${SESSION_TOKEN}"          # ${NAME} reads an environment variable.
+# auth: { type: session, path: .a11y-sentinel/session.json }   # saved by login
 
 output:
   dir: "./a11y-reports"              # Default: ./a11y-reports
@@ -81,7 +85,8 @@ excludeRules: ["color-contrast"]     # axe-core rule IDs to skip
 
 - **`waitFor`**: use `networkidle` for pages rendered in the browser (React, Vue and similar); the default can audit them before their content appears. Pages have 30 seconds to load.
 - **`excludeRules`**: IDs are listed in the [axe-core rule descriptions](https://github.com/dequelabs/axe-core/blob/develop/doc/rule-descriptions.md).
-- Command-line `--format` and `--output-dir` override the config.
+- **`auth`**: see [Audit pages behind a sign-in](sign-in.md). `${NAME}` is read from the environment in `auth` fields only; a missing or empty variable is an error. A page that lands on a sign-in page is skipped (exit `3`).
+- Command-line `--format`, `--output-dir` and `--session` override the config.
 
 </details>
 
@@ -91,8 +96,8 @@ excludeRules: ["color-contrast"]     # axe-core rule IDs to skip
 |--|--|
 | `0` | Passed: every page was audited, within thresholds if set. |
 | `1` | Findings exceeded the thresholds. |
-| `2` | The audit could not run (bad input, browser didn't start, or no page loaded). The error says what to change. |
-| `3` | Results are incomplete: a page was skipped or a check crashed. Warnings say what is missing. |
+| `2` | The audit could not run (bad input, browser didn't start, missing session file, or no page loaded). The error says what to change. |
+| `3` | Results are incomplete: a page was skipped (for example, it went to a sign-in page) or a check crashed. Warnings say what is missing. |
 
 If thresholds are exceeded and results are also incomplete, the code is `1`.
 
@@ -161,7 +166,7 @@ Automated testing finds many problems, not all of them. Pair it with manual keyb
 | Pages are audited as loaded | Each route is opened by URL. Client-side navigation inside a single-page app (hash routes, `pushState`) isn't followed; list each view as its own route, with `waitFor: networkidle`. |
 | Chromium only | No Firefox or WebKit. |
 | One viewport (1280x720) | No responsive or mobile testing yet. |
-| Static auth only | A cookie or header; no login forms or OAuth. |
+| No scripted sign-in | Sign in by hand with `login`, or send a cookie or header. The tool doesn't fill in sign-in forms itself. Sessions kept only in session storage can't be saved. |
 | Heuristic modal detection | Only `[aria-haspopup="dialog"]`, `<dialog>`, `[data-toggle="modal"]` and `button[aria-controls]` triggers are tried. |
 | Focus indicator check is a visual diff | It can't judge contrast or minimum area of the focus ring. |
 | Some sites block automated browsers | Large sites may serve a bot check instead of the page. The audit then reports the page as skipped (exit `3`) or not loaded (exit `2`), never as a pass. |

@@ -23,6 +23,7 @@ Finds keyboard traps, invisible focus, broken modals and form errors, along with
 - [Getting started](docs/getting-started.md): your first audit, step by step
 - [Run it on your machine](docs/local.md): your dev server, a pre-push hook
 - [Run it in CI](docs/ci.md): GitHub Action, thresholds, other CI systems
+- [Audit pages behind a sign-in](docs/sign-in.md): sign in once, or pass a token in CI
 - [Reference](docs/reference.md): CLI options, config file, exit codes, reports, what it checks
 
 [Contributing](CONTRIBUTING.md) · [Changelog](CHANGELOG.md) · [MIT License](LICENSE)

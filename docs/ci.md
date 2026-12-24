@@ -43,6 +43,10 @@ thresholds:
           config: .a11y-sentinel.yml
 ```
 
+### Signed-in pages
+
+Send a token from a CI secret: see [Audit pages behind a sign-in](sign-in.md#in-ci).
+
 ### More
 
 <details>
