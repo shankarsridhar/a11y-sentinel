@@ -29,6 +29,8 @@ jobs:
       - run: npm run lint && npm run typecheck && npm test
       - name: Check the tag matches package.json
         run: test "v$(node -p "require('./package.json').version")" = "${GITHUB_REF_NAME}"
+      - name: Build first, so npm finds the CLI file when it checks package.json
+        run: npm run build
       - run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
