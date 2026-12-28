@@ -1,15 +1,17 @@
 name: Release
 
-# Publishes to npm when a version tag like v0.1.0 is pushed.
-# Needs an NPM_TOKEN repository secret: an npm granular access token with
-# read and write access and "Bypass two-factor authentication" checked.
+# Publishes to npm when a version tag like v0.2.0 is pushed (publishing a
+# GitHub release creates the tag).
+# Auth: npm trusted publishing (OIDC). On npmjs.com, the package's Settings >
+# Trusted Publisher must list this repo and workflow file (release.yml).
+# If trusted publishing isn't set up, npm falls back to the NPM_TOKEN secret.
 on:
   push:
     tags: ['v*']
 
 permissions:
   contents: read
-  id-token: write # npm provenance
+  id-token: write # npm trusted publishing and provenance
 
 jobs:
   publish:
@@ -21,6 +23,8 @@ jobs:
           node-version: 22
           registry-url: https://registry.npmjs.org
           cache: npm
+      - name: Use an npm that supports trusted publishing (11.5.1 or newer)
+        run: npm install -g npm@11
       - run: npm ci --ignore-scripts
       - run: npm run lint && npm run typecheck && npm test
       - name: Check the tag matches package.json
