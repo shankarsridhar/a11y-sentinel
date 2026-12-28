@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: shankarsridhar/a11y-sentinel@v0.1.0
+      - uses: shankarsridhar/a11y-sentinel@v0.2.0
         with:
           url: https://staging.example.com
 ```
@@ -38,7 +38,7 @@ thresholds:
 ```
 
 ```yaml
-      - uses: shankarsridhar/a11y-sentinel@v0.1.0
+      - uses: shankarsridhar/a11y-sentinel@v0.2.0
         with:
           config: .a11y-sentinel.yml
 ```
@@ -58,7 +58,7 @@ Start your app in the background, then audit `localhost`:
       - run: npm ci && npm run build
       - run: npm start &
       - run: npx wait-on http://localhost:3000
-      - uses: shankarsridhar/a11y-sentinel@v0.1.0
+      - uses: shankarsridhar/a11y-sentinel@v0.2.0
         with:
           url: http://localhost:3000
 ```

@@ -20,7 +20,7 @@ You'll see a summary box, then findings grouped by WCAG criterion:
 
 ```
 ┌────────────────────────────────────────────────────┐
-│  a11y-sentinel v0.1.0 — Audit Results              │
+│  a11y-sentinel v0.2.0 — Audit Results              │
 │  https://www.w3.org — 1 route                      │
 ├────────────────────────────────────────────────────┤
 │  ● 39 critical  ● 10 major  ● 1 minor              │

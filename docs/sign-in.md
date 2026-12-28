@@ -53,7 +53,7 @@ routes:
 ```
 
 ```yaml
-      - uses: shankarsridhar/a11y-sentinel@v0.1.0
+      - uses: shankarsridhar/a11y-sentinel@v0.2.0
         with:
           config: .a11y-sentinel.yml
         env:

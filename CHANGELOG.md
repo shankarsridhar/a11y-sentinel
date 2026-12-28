@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.0] - 2026-12-27
+
+Sign-in support, and fixes for false keyboard findings on large sites.
+
 ### Added
 - `login` command: sign in by hand in a browser window (single sign-on and two-factor work) and save the session; audit signed-in pages with `--session` or `auth: { type: session }`. Sessions in the default `.a11y-sentinel/` folder are ignored by git automatically, and `login` warns when one saved elsewhere isn't.
 - `${NAME}` in `auth` fields reads an environment variable, so CI can pass a token from a secret instead of writing it in the config.
@@ -56,5 +60,6 @@ First public release on npm.
 - An audit where no page loaded used to report a clean pass; it now exits `2` with an error.
 - Crashes in interaction checks were hidden; they are now reported as warnings.
 
-[Unreleased]: https://github.com/shankarsridhar/a11y-sentinel/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/shankarsridhar/a11y-sentinel/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/shankarsridhar/a11y-sentinel/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/shankarsridhar/a11y-sentinel/releases/tag/v0.1.0
